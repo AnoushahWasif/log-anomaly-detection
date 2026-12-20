@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+build/
+dist/
+
+# Tooling
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.ipynb_checkpoints/
+
+# Data, parsed logs and trained models are rebuilt by scripts, not committed
+data/
+/models/
+/reports/runs/
+
+# Local env
+.env
+.DS_Store
+.vscode/
+.idea/
