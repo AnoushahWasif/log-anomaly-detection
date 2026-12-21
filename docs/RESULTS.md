@@ -1,6 +1,6 @@
 # Results
 
-Every number here is on the test part of the time split (the last 20% of blocks by first-seen time: 115,007 blocks, 1,679 failing, 1.46%), unless it says otherwise. Thresholds are chosen on validation only. Intervals are 95% bootstrap intervals over blocks (1,000 rounds). `logad baselines` and `logad unsupervised` write the full numbers, with the commit and data hash, to `results/`.
+Every number here is on the test part of the time split (the last 20% of blocks by first-seen time: 115,007 blocks, 1,679 failing, 1.46%), unless it says otherwise. Thresholds are chosen on validation only. Intervals are 95% bootstrap intervals over blocks (1,000 rounds). `logad baselines` and `logad unsupervised` write the full numbers to `results/`, with the data hash, the commit, whether tracked code had changes, and a hash of the package source. The source hash still identifies the code after a squash merge has rewritten the commit.
 
 An alert budget of 5 per 1,000 blocks is 575 alerts, fewer than the 1,679 failing blocks, so no detector can recall more than 34.2% at that budget. At 10 per 1,000 the ceiling is 68.5%; at 20 per 1,000 it's 100%.
 
