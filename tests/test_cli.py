@@ -138,3 +138,34 @@ def test_parse_to_a_place_it_cant_write(tmp_path: Path, capsys: pytest.CaptureFi
     blocker.write_text("a file, not a folder")
     assert main(["parse", "--raw", str(tmp_path), "--out", str(blocker)]) == 2
     assert f"can't write under {blocker}" in capsys.readouterr().err
+
+
+def test_check_parse_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    folder = hdfs_folder(
+        tmp_path,
+        b"081109 203518 1 INFO dfs.X: Receiving blk_1\n081109 203519 1 INFO dfs.X: Verified blk_1\n",
+        "BlockId,Label\nblk_1,Normal\n",
+    )
+    (folder / "preprocessed" / "Event_traces.csv").write_text('BlockId,Features\nblk_1,"[E5,E2]"\n')
+    (folder / "preprocessed" / "HDFS.log_templates.csv").write_text("EventId,EventTemplate\nE2,v\nE5,r\n")
+    parsed = tmp_path / "parsed"
+    assert main(["parse", "--raw", str(tmp_path), "--out", str(parsed)]) == 0
+    capsys.readouterr()
+    assert main(["check-parse", "--raw", str(tmp_path), "--parsed", str(parsed)]) == 0
+    assert "Grouping accuracy  1.0000\n" in capsys.readouterr().out
+
+
+def test_check_parse_before_parse(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["check-parse", "--raw", str(tmp_path), "--parsed", str(tmp_path / "none")]) == 2
+    assert "run logad data and logad parse first" in capsys.readouterr().err
+
+
+def test_check_parse_with_a_bad_trace_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    folder = hdfs_folder(tmp_path, b"081109 203518 1 INFO dfs.X: blk_1\n", "BlockId,Label\nblk_1,Normal\n")
+    (folder / "preprocessed" / "Event_traces.csv").write_text("nothing,useful\n")
+    (folder / "preprocessed" / "HDFS.log_templates.csv").write_text("EventId,EventTemplate\nE1,x\n")
+    parsed = tmp_path / "parsed"
+    main(["parse", "--raw", str(tmp_path), "--out", str(parsed)])
+    capsys.readouterr()
+    assert main(["check-parse", "--raw", str(tmp_path), "--parsed", str(parsed)]) == 2
+    assert "no BlockId and Features columns" in capsys.readouterr().err
