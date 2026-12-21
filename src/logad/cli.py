@@ -7,7 +7,9 @@ from collections.abc import Sequence
 from importlib.metadata import version
 from pathlib import Path
 
-from logad import data, explore, parse
+import pyarrow.parquet as pq
+
+from logad import check, data, explore, parse
 
 OK, USAGE = 0, 2
 PARSED = Path("data/parsed")
@@ -30,6 +32,13 @@ def parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--out", type=Path, default=PARSED, metavar="DIR", help=f"where to write the tables (default {PARSED})"
     )
+    agree = commands.add_parser("check-parse", help="compare our parse with Loghub's per-block traces")
+    agree.add_argument(
+        "--raw", type=Path, default=data.RAW, metavar="DIR", help=f"where logad data put it (default {data.RAW})"
+    )
+    agree.add_argument(
+        "--parsed", type=Path, default=PARSED, metavar="DIR", help=f"logad parse output (default {PARSED})"
+    )
     return root
 
 
@@ -41,6 +50,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _look(args.raw / "HDFS_v1")
     if args.command == "parse":
         return _parse(args.raw / "HDFS_v1", args.out)
+    if args.command == "check-parse":
+        return _check(args.raw / "HDFS_v1" / "preprocessed", args.parsed)
     parser().print_help()
     return OK
 
@@ -104,4 +115,24 @@ def _parse(folder: Path, out: Path) -> int:
         f"{parsed.cut:,} lines cut at {explore.MAX_LINE} bytes\n"
         f"Labels: {unlabelled:,} blocks unlabelled, {missing:,} labelled blocks not in the log"
     )
+    return OK
+
+
+def _check(preprocessed: Path, parsed: Path) -> int:
+    try:
+        blocks = pq.read_table(parsed / "blocks.parquet", columns=["block", "sequence"]).to_pydict()
+        templates = pq.read_table(parsed / "templates.parquet", columns=["template", "text"]).to_pydict()
+        theirs = check.read_their_templates(preprocessed / "HDFS.log_templates.csv")
+        result = check.compare(
+            dict(zip(blocks["block"], blocks["sequence"], strict=True)),
+            check.read_traces(preprocessed / "Event_traces.csv"),
+        )
+    except FileNotFoundError as e:
+        print(f"logad: {e.filename} is missing; run logad data and logad parse first", file=sys.stderr)
+        return USAGE
+    except check.TraceError as e:
+        print(f"logad: {e}", file=sys.stderr)
+        return USAGE
+    ours = dict(zip(templates["template"], templates["text"], strict=True))
+    print(check.report(result, ours, theirs), end="")
     return OK
