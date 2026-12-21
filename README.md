@@ -15,9 +15,10 @@ uv run logad look   # counts, label share and anomaly rate over time (about 90 s
 uv run logad parse  # Drain templates for every line, into Parquet tables in data/parsed/ (about 4 min)
 uv run logad check-parse  # how well that parse agrees with Loghub's own
 uv run logad split  # train / validation / test by first-seen time, with each part's failure share
+uv run logad baselines  # grep rule and rarest template on the test part, into results/ (under a minute)
 ```
 
-What the first look and the parse check found is in [docs/DATA.md](docs/DATA.md).
+What the first look and the parse check found is in [docs/DATA.md](docs/DATA.md); scores so far are in [docs/RESULTS.md](docs/RESULTS.md).
 
 ## Data
 
