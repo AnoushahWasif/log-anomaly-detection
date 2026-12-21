@@ -9,12 +9,14 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 
-from logad import check, data, dataset, evaluate, explore, parse, results, split
-from logad.models import baselines
+from logad import check, data, dataset, evaluate, explore, parse, results, split, store
+from logad.features import Vocabulary
+from logad.models import baselines, pca
 
 OK, USAGE = 0, 2
 PARSED = Path("data/parsed")
 RESULTS = Path("results")
+MODELS = Path("models")
 
 
 def parser() -> argparse.ArgumentParser:
@@ -55,6 +57,19 @@ def parser() -> argparse.ArgumentParser:
     base.add_argument(
         "--rounds", type=int, default=evaluate.ROUNDS, help=f"bootstrap rounds (default {evaluate.ROUNDS})"
     )
+    free = commands.add_parser("unsupervised", help="fit PCA without labels on count and TF-IDF vectors and score it")
+    free.add_argument(
+        "--parsed", type=Path, default=PARSED, metavar="DIR", help=f"logad parse output (default {PARSED})"
+    )
+    free.add_argument(
+        "--out", type=Path, default=RESULTS, metavar="DIR", help=f"where to write unsupervised.json (default {RESULTS})"
+    )
+    free.add_argument(
+        "--models", type=Path, default=MODELS, metavar="DIR", help=f"where to save fitted models (default {MODELS})"
+    )
+    free.add_argument(
+        "--rounds", type=int, default=evaluate.ROUNDS, help=f"bootstrap rounds (default {evaluate.ROUNDS})"
+    )
     return root
 
 
@@ -67,6 +82,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "check-parse": lambda: _check(args.raw / "HDFS_v1" / "preprocessed", args.parsed),
         "split": lambda: _split(args.parsed),
         "baselines": lambda: _baselines(args.parsed, args.out / "baselines.json", args.rounds),
+        "unsupervised": lambda: _unsupervised(args.parsed, args.out / "unsupervised.json", args.models, args.rounds),
     }
     if args.command in commands:
         return commands[args.command]()
@@ -216,4 +232,50 @@ def _baselines(parsed: Path, out: Path, rounds: int) -> int:
     )
     print(results.table(found))
     print(f"Saved to {out} ({time.perf_counter() - started:.0f} s)")
+    return OK
+
+
+def _unsupervised(parsed: Path, out: Path, models: Path, rounds: int) -> int:
+    started = time.perf_counter()
+    try:
+        blocks = dataset.load(parsed)
+    except FileNotFoundError as e:
+        print(f"logad: {e.filename} is missing; run logad data and logad parse first", file=sys.stderr)
+        return USAGE
+    found: dict[str, dict[str, object]] = {}
+    saved: dict[str, dict[str, str]] = {}
+    try:
+        parts = split.by_time(blocks.first)
+        train, _ = blocks.part(parts.train)
+        valid, test = blocks.part(parts.valid), blocks.part(parts.test)
+        vocab = Vocabulary.fit(train)
+        for weighting, vectors in (("counts", vocab.counts), ("tf-idf", vocab.tfidf)):
+            model = pca.PCA.fit(vectors(train))
+            name, path = f"PCA {weighting}", models / f"pca-{weighting}.npz"
+            saved[name] = {"file": path.as_posix(), "sha256": model.save(path)}
+            found[name] = results.summarize(
+                (model.score(vectors(valid[0])), valid[1]),
+                (model.score(vectors(test[0])), test[1]),
+                rounds=rounds,
+                label_free=model.threshold,
+            ) | {"components": len(model.components)}
+    except (split.SplitError, evaluate.MetricError, dataset.DatasetError, pca.ModelError) as e:
+        print(f"logad: {e}", file=sys.stderr)
+        return USAGE
+    except (OSError, store.StoreError) as e:
+        print(f"logad: can't save a model under {models}: {e}", file=sys.stderr)
+        return USAGE
+    settings = {
+        "budgets_per_1000": list(results.BUDGETS),
+        "pca": {"variance": pca.VARIANCE, "alpha": pca.ALPHA},
+        "models": saved,
+        "bootstrap": {"rounds": rounds, "seed": evaluate.SEED},
+    }
+    try:
+        results.write(found, out, settings)
+    except OSError as e:
+        print(f"logad: can't write {out}: {e.strerror or e}", file=sys.stderr)
+        return USAGE
+    print(results.table(found))
+    print(f"Saved to {out}, models in {models} ({time.perf_counter() - started:.0f} s)")
     return OK

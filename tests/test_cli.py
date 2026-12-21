@@ -268,3 +268,57 @@ def test_baselines_cannot_write(tmp_path: Path, capsys: pytest.CaptureFixture[st
     (tmp_path / "taken").write_text("a file where the folder should go")
     assert main(["baselines", "--parsed", str(tmp_path), "--out", str(tmp_path / "taken"), "--rounds", "2"]) == 2
     assert "can't write" in capsys.readouterr().err
+
+
+def test_unsupervised_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from logad.models.pca import PCA  # noqa: PLC0415
+
+    write_parsed(tmp_path, failing_every=5)
+    out, models = tmp_path / "results", tmp_path / "models"
+    args = ["unsupervised", "--parsed", str(tmp_path), "--out", str(out), "--models", str(models), "--rounds", "5"]
+    assert main(args) == 0
+    printed = capsys.readouterr().out
+    assert "PCA counts" in printed
+    assert "PCA tf-idf" in printed
+    assert "without labels" in printed
+    saved = json.loads((out / "unsupervised.json").read_text())
+    entry = saved["run"]["models"]["PCA tf-idf"]
+    assert entry["file"].endswith("pca-tf-idf.npz")
+    PCA.load(Path(entry["file"]), entry["sha256"])  # loads only if the recorded hash matches
+    assert saved["results"]["PCA counts"]["components"] >= 1
+
+
+def test_unsupervised_before_parse(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["unsupervised", "--parsed", str(tmp_path)]) == 2
+    assert "run logad data and logad parse first" in capsys.readouterr().err
+
+
+def test_unsupervised_with_no_failures_to_find(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write_parsed(tmp_path, failing_every=10_000)
+    args = ["unsupervised", "--parsed", str(tmp_path), "--out", str(tmp_path / "r"), "--models", str(tmp_path / "m")]
+    assert main(args) == 2
+    assert "no failing blocks" in capsys.readouterr().err
+
+
+def test_unsupervised_cannot_save_models(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write_parsed(tmp_path, failing_every=5)
+    (tmp_path / "taken").write_text("a file where the folder should go")
+    args = ["unsupervised", "--parsed", str(tmp_path), "--models", str(tmp_path / "taken"), "--rounds", "2"]
+    assert main(args) == 2
+    assert "can't save a model" in capsys.readouterr().err
+
+
+def test_unsupervised_cannot_write_results(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write_parsed(tmp_path, failing_every=5)
+    (tmp_path / "taken").write_text("a file where the folder should go")
+    args = [
+        "unsupervised",
+        "--parsed",
+        str(tmp_path),
+        "--out",
+        str(tmp_path / "taken"),
+        "--models",
+        str(tmp_path / "m"),
+    ]
+    assert main([*args, "--rounds", "2"]) == 2
+    assert "can't write" in capsys.readouterr().err
