@@ -36,7 +36,7 @@ It's an ML project first, but the setting is security and operations work: the s
 |---|---|---|
 | Unit | One block (all lines with its `blk_` id), as an event-count vector and as an ordered list of template ids | What the labels describe |
 | Split | By block first-seen time: 60 / 20 / 20, test scored once at the end | Matches how it would run: train on yesterday, alert on today |
-| Metrics | PR-AUC; recall and precision at a fixed alert budget (blocks flagged per 1,000); F1 at the threshold chosen on validation; bootstrap intervals over blocks | The budget is what an operator controls |
+| Metrics | PR-AUC; recall and precision at a fixed alert budget (blocks flagged per 1,000); F1 at the threshold chosen on validation; bootstrap intervals over blocks. Tied scores at the budget cut count as their expected share, so a yes/no rule isn't helped or hurt by table order | The budget is what an operator controls |
 | Baselines | Grep rule (flag blocks with a line containing "exception", "error" or "fail"); rarest-template score | A model has to beat what an operator would type first |
 | Unsupervised | PCA residual (the method in Xu et al. 2009); isolation forest. Both on count vectors, with TF-IDF weighting compared | Label-free, cheap, easy to explain |
 | Sequence | Next-event model trained on normal blocks only (n-gram first, then a small LSTM in the style of DeepLog, on CPU); a block is flagged when an event falls outside the top-k predictions | Keeps order; the standard semi-supervised approach |
