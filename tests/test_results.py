@@ -1,5 +1,6 @@
 import json
 import shutil
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -89,3 +90,17 @@ def test_no_label_free_threshold_no_section() -> None:
     found = results.summarize(PART, PART, budgets=(50,), rounds=5)
     assert "label_free_threshold" not in found
     assert "without labels" not in results.table({"grep": found})
+
+
+def test_rewriting_results_does_not_count_as_changed_code(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(args: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, stdout="abc\n" if "rev-parse" in args else "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    assert results._git() == ("abc", False)
+    status = calls[1]
+    assert status[1:4] == ["status", "--porcelain", "--untracked-files=no"]
+    assert status[-2:] == [":(top)", ":(top,exclude)results"]

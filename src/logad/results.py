@@ -138,8 +138,12 @@ def _git() -> tuple[str | None, bool | None]:
     head = subprocess.run([git, "rev-parse", "HEAD"], capture_output=True, text=True, check=False)  # noqa: S603
     if head.returncode:
         return None, None
+    # Only tracked code counts: not untracked files, and not results/, which this run is rewriting.
     status = subprocess.run(  # noqa: S603
-        [git, "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True, check=False
+        [git, "status", "--porcelain", "--untracked-files=no", "--", ":(top)", ":(top,exclude)results"],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     return head.stdout.strip(), bool(status.stdout.strip())
 
