@@ -113,6 +113,6 @@ The log and the zip come from the internet and are treated as untrusted, as a re
 | 6 | Supervised reference (logistic regression, gradient boosting): how much labels add |
 | 7 | n-gram next-event model trained on normal blocks; choice of k on validation |
 | 8 | Small LSTM next-event model on CPU against the n-gram |
-| 9 | Error analysis: failing blocks every method misses, by template; time split against random split |
+| 9 | Error analysis: failing blocks every method misses, by template; time split against random split, and against training blocks cut off at the validation start |
 | 10 | `logad` CLI (score a new log, ranked CSV with reasons), saved models with hash checks, CI on a synthetic log |
 | 11 | Holdout scored once; final README with results and limitations |

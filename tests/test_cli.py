@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from importlib.metadata import entry_points, version
 from pathlib import Path
 
@@ -169,3 +170,44 @@ def test_check_parse_with_a_bad_trace_file(tmp_path: Path, capsys: pytest.Captur
     capsys.readouterr()
     assert main(["check-parse", "--raw", str(tmp_path), "--parsed", str(parsed)]) == 2
     assert "no BlockId and Features columns" in capsys.readouterr().err
+
+
+def write_blocks(folder: Path, first: list[int], label: Sequence[bool | None]) -> None:
+    import pyarrow as pa  # noqa: PLC0415
+
+    from logad import parse  # noqa: PLC0415
+
+    table = pa.table(
+        {
+            "block": pa.array(range(len(first)), pa.int64()),
+            "first": pa.array(first, pa.int64()).cast(pa.timestamp("s")).cast(pa.timestamp("ms")),
+            "events": pa.array([1] * len(first), pa.int32()),
+            "label": pa.array(label, pa.bool_()),
+            "sequence": pa.array([[0]] * len(first), pa.list_(pa.int32())),
+        },
+        schema=parse.BLOCKS,
+    )
+    parse.write(table, folder / "blocks.parquet")
+
+
+def test_split_shows_both_splits(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    first = list(range(1_226_262_918, 1_226_262_918 + 11))
+    labels: list[bool | None] = [False] * 9
+    write_blocks(tmp_path, first, [*labels, True, None])
+    assert main(["split", "--parsed", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("10 labelled blocks (1 unlabelled left out)")
+    assert "train        6          0   0.00%  2008-11-09 20:35:18" in out
+    assert "test         2          1  50.00%" in out
+    assert "Random, seed 20081109" in out
+
+
+def test_split_before_parse(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["split", "--parsed", str(tmp_path)]) == 2
+    assert "run logad data and logad parse first" in capsys.readouterr().err
+
+
+def test_split_that_cannot_be_cut(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write_blocks(tmp_path, [1_226_262_918] * 10, [False] * 10)
+    assert main(["split", "--parsed", str(tmp_path)]) == 2
+    assert "same second" in capsys.readouterr().err
