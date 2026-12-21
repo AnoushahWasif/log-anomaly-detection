@@ -11,7 +11,7 @@ import pyarrow.parquet as pq
 
 from logad import check, data, dataset, evaluate, explore, parse, results, split, store
 from logad.features import Vocabulary
-from logad.models import baselines, pca
+from logad.models import baselines, iforest, pca
 
 OK, USAGE = 0, 2
 PARSED = Path("data/parsed")
@@ -57,7 +57,9 @@ def parser() -> argparse.ArgumentParser:
     base.add_argument(
         "--rounds", type=int, default=evaluate.ROUNDS, help=f"bootstrap rounds (default {evaluate.ROUNDS})"
     )
-    free = commands.add_parser("unsupervised", help="fit PCA without labels on count and TF-IDF vectors and score it")
+    free = commands.add_parser(
+        "unsupervised", help="fit PCA and isolation forest without labels on count and TF-IDF vectors"
+    )
     free.add_argument(
         "--parsed", type=Path, default=PARSED, metavar="DIR", help=f"logad parse output (default {PARSED})"
     )
@@ -250,16 +252,22 @@ def _unsupervised(parsed: Path, out: Path, models: Path, rounds: int) -> int:
         valid, test = blocks.part(parts.valid), blocks.part(parts.test)
         vocab = Vocabulary.fit(train)
         for weighting, vectors in (("counts", vocab.counts), ("tf-idf", vocab.tfidf)):
-            model = pca.PCA.fit(vectors(train))
-            name, path = f"PCA {weighting}", models / f"pca-{weighting}.npz"
-            saved[name] = {"file": path.as_posix(), "sha256": model.save(path)}
-            found[name] = results.summarize(
-                (model.score(vectors(valid[0])), valid[1]),
-                (model.score(vectors(test[0])), test[1]),
-                rounds=rounds,
-                label_free=model.threshold,
-            ) | {"components": len(model.components)}
-    except (split.SplitError, evaluate.MetricError, dataset.DatasetError, pca.ModelError) as e:
+            x_train, x_valid, x_test = vectors(train), vectors(valid[0]), vectors(test[0])
+            fitted: list[tuple[str, Path, pca.PCA | iforest.Forest]] = [
+                (f"PCA {weighting}", models / f"pca-{weighting}.npz", pca.PCA.fit(x_train)),
+                (f"forest {weighting}", models / f"forest-{weighting}.pkl", iforest.Forest.fit(x_train)),
+            ]
+            for name, path, model in fitted:
+                saved[name] = {"file": path.as_posix(), "sha256": model.save(path)}
+                found[name] = results.summarize(
+                    (model.score(x_valid), valid[1]),
+                    (model.score(x_test), test[1]),
+                    rounds=rounds,
+                    label_free=model.threshold,
+                )
+                if isinstance(model, pca.PCA):
+                    found[name]["components"] = len(model.components)
+    except (split.SplitError, evaluate.MetricError, dataset.DatasetError, pca.ModelError, iforest.ModelError) as e:
         print(f"logad: {e}", file=sys.stderr)
         return USAGE
     except (OSError, store.StoreError) as e:
@@ -268,6 +276,7 @@ def _unsupervised(parsed: Path, out: Path, models: Path, rounds: int) -> int:
     settings = {
         "budgets_per_1000": list(results.BUDGETS),
         "pca": {"variance": pca.VARIANCE, "alpha": pca.ALPHA},
+        "forest": {"trees": iforest.TREES, "seed": iforest.SEED, "threshold": iforest.THRESHOLD},
         "models": saved,
         "bootstrap": {"rounds": rounds, "seed": evaluate.SEED},
     }
