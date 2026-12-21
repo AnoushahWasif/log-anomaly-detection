@@ -2,7 +2,19 @@
 
 Find the failing jobs in a large system log without reading it line by line. On the HDFS logs from Loghub (11.2 million lines, labelled per block), this compares simple counting baselines, PCA, isolation forest and a small sequence model, and reports how many real failures each one catches for a fixed number of alerts.
 
-Work in progress. The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (under review).
+Work in progress. The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Quick start
+
+Needs Python 3.12 and [uv](https://docs.astral.sh/uv/). The download is 187 MB and unpacks to 1.8 GB.
+
+```
+uv sync
+uv run logad data   # download HDFS_v1 from Zenodo, check MD5 and SHA-256, unzip into data/raw/
+uv run logad look   # counts, label share and anomaly rate over time (about 90 s)
+```
+
+What the first look found is in [docs/DATA.md](docs/DATA.md).
 
 ## Data
 

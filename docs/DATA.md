@@ -1,0 +1,76 @@
+# Data: Loghub HDFS_v1
+
+Everything below was counted by `logad look` from the downloaded files (run on 21 Dec 2026, 89 s). Nothing is taken from papers.
+
+## Files
+
+`logad data` puts these in `data/raw/HDFS_v1/` (git-ignored):
+
+| File | Bytes | What it is |
+|---|---|---|
+| `HDFS.log` | 1,577,982,906 | The raw log, one event per line |
+| `preprocessed/anomaly_label.csv` | 18,637,554 | `BlockId,Label`, one row per block, `Normal` or `Anomaly` |
+| `preprocessed/HDFS.log_templates.csv` | 1,607 | Loghub's 29 event templates, `E1` to `E29` |
+| `preprocessed/Event_traces.csv` | 125,412,805 | Loghub's own parse: each block's event sequence |
+| `preprocessed/Event_occurrence_matrix.csv` | 53,099,247 | The same as counts per block |
+| `preprocessed/HDFS.npz` | 52,907,681 | The same in NumPy form |
+
+Only `HDFS.log` and `anomaly_label.csv` feed the pipeline. The other preprocessed files are used once, on day 3, to check our own parse.
+
+## Line format
+
+```
+081109 203518 143 INFO dfs.DataNode$DataXceiver: Receiving block blk_-1608999687919862906 src: /10.250.19.102:54106 dest: /10.250.19.102:50010
+```
+
+| Field | Example | Notes |
+|---|---|---|
+| Date | `081109` | `yymmdd`, all in November 2008 |
+| Time | `203518` | `hhmmss`, one-second resolution |
+| Thread id | `143` | |
+| Level | `INFO` | Only `INFO` and `WARN` appear |
+| Component | `dfs.DataNode$DataXceiver` | Six components |
+| Message | `Receiving block blk_... src: ... dest: ...` | Holds the block id (`blk_` plus a signed 64-bit integer), internal IPs and paths |
+
+## Counts
+
+| | |
+|---|---|
+| Lines | 11,175,629 |
+| Lines with no block id / two block ids / unreadable header | 0 / 0 / 0 |
+| Longest line | 322 bytes |
+| Time span | 2008-11-09 20:35:18 to 2008-11-11 11:16:28 (38.7 h) |
+| Blocks | 575,061, every one labelled, and every labelled block in the log |
+| Anomalous blocks | 16,838 (2.93%) |
+| Levels | INFO 10,812,836, WARN 362,793 |
+| Components | FSNamesystem 3,700,245; DataNode$PacketResponder 3,413,350; DataNode$DataXceiver 2,518,678; FSDataset 1,407,597; DataBlockScanner 120,046; DataNode 7,002 |
+
+Lines per block:
+
+| | median | 99th percentile | max |
+|---|---|---|---|
+| Normal | 19 | 32 | 298 |
+| Anomaly | 20 | 42 | 284 |
+
+Anomaly rate by when each block first appears (4-hour windows):
+
+| Window starts | Blocks | Anomalous | Rate |
+|---|---|---|---|
+| 11-09 20:35 | 69,283 | 3,052 | 4.41% |
+| 11-10 00:35 | 38,097 | 2,283 | 5.99% |
+| 11-10 04:35 | 656 | 14 | 2.13% |
+| 11-10 08:35 | 70,319 | 2,240 | 3.19% |
+| 11-10 12:35 | 34,856 | 731 | 2.10% |
+| 11-10 16:35 | 20 | 0 | 0.00% |
+| 11-10 20:35 | 72,832 | 1,789 | 2.46% |
+| 11-11 00:35 | 69,344 | 1,228 | 1.77% |
+| 11-11 04:35 | 134,666 | 4,394 | 3.26% |
+| 11-11 08:35 | 84,988 | 1,107 | 1.30% |
+
+## What this means for the plan
+
+- **A grep for warnings is a weak detector.** Only 48.2% of anomalous blocks have any WARN line, and 22.6% of normal blocks have one too. There are no ERROR or FATAL lines at all. The grep baseline (day 4) will catch about half the failures at a high false-alarm rate, which is the bar the models must clear.
+- **Length alone won't separate them.** Normal and anomalous blocks have nearly the same median length (19 and 20 lines). The tails differ (99th percentile 32 against 42), so very long blocks are a hint, not an answer.
+- **The anomaly rate drifts.** Blocks first seen in the first eight hours are 4.4-6.0% anomalous, while the last window is 1.3%. With the time split, the test set will hold fewer anomalies than training. A threshold set as "flag the top 3%" would be tuned to the wrong rate, which is one more reason the headline is recall at a fixed alert budget, chosen on validation and reported with its precision.
+- **The cluster went quiet twice.** Two windows have 656 and 20 new blocks. Split boundaries are set by block counts (60/20/20 of blocks in first-seen order), not by clock time, so a quiet window can't leave a part nearly empty.
+- **The log is clean.** No lines without a block id, no unreadable headers, and the log and label file agree on every block. The parser still counts and reports these cases, because a log from another system will have them.
