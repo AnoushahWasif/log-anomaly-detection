@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 
-from logad import check, data, explore, parse
+from logad import check, data, explore, parse, split
 
 OK, USAGE = 0, 2
 PARSED = Path("data/parsed")
@@ -39,6 +39,10 @@ def parser() -> argparse.ArgumentParser:
     agree.add_argument(
         "--parsed", type=Path, default=PARSED, metavar="DIR", help=f"logad parse output (default {PARSED})"
     )
+    cut = commands.add_parser("split", help="show the time split (and the random one it's compared with)")
+    cut.add_argument(
+        "--parsed", type=Path, default=PARSED, metavar="DIR", help=f"logad parse output (default {PARSED})"
+    )
     return root
 
 
@@ -52,6 +56,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _parse(args.raw / "HDFS_v1", args.out)
     if args.command == "check-parse":
         return _check(args.raw / "HDFS_v1" / "preprocessed", args.parsed)
+    if args.command == "split":
+        return _split(args.parsed)
     parser().print_help()
     return OK
 
@@ -135,4 +141,26 @@ def _check(preprocessed: Path, parsed: Path) -> int:
         return USAGE
     ours = dict(zip(templates["template"], templates["text"], strict=True))
     print(check.report(result, ours, theirs), end="")
+    return OK
+
+
+def _split(parsed: Path) -> int:
+    try:
+        blocks = pq.read_table(parsed / "blocks.parquet", columns=["first", "label"])
+    except FileNotFoundError as e:
+        print(f"logad: {e.filename} is missing; run logad data and logad parse first", file=sys.stderr)
+        return USAGE
+    labelled = blocks.filter(blocks.column("label").is_valid())
+    first = labelled.column("first").to_numpy()
+    label = labelled.column("label").to_numpy(zero_copy_only=False)
+    try:
+        by_time = split.by_time(first)
+    except split.SplitError as e:
+        print(f"logad: {e}", file=sys.stderr)
+        return USAGE
+    print(f"{labelled.num_rows:,} labelled blocks ({blocks.num_rows - labelled.num_rows:,} unlabelled left out)\n")
+    print("By first-seen time (used for every result):")
+    print(split.describe(by_time, first, label))
+    print(f"Random, seed {split.SEED} (only for the comparison on day 9):")
+    print(split.describe(split.by_random(labelled.num_rows), first, label), end="")
     return OK
