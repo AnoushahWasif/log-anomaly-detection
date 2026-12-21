@@ -96,3 +96,45 @@ def test_look_with_a_bad_label_file(tmp_path: Path, capsys: pytest.CaptureFixtur
     (folder / "preprocessed" / "anomaly_label.csv").write_text("wrong\n")
     assert main(["look", "--raw", str(tmp_path)]) == 2
     assert "should start with the header BlockId,Label" in capsys.readouterr().err
+
+
+def hdfs_folder(tmp_path: Path, log: bytes, labels: str) -> Path:
+    folder = tmp_path / "HDFS_v1"
+    (folder / "preprocessed").mkdir(parents=True)
+    (folder / "HDFS.log").write_bytes(log)
+    (folder / "preprocessed" / "anomaly_label.csv").write_text(labels)
+    return folder
+
+
+def test_parse_writes_three_tables(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    hdfs_folder(
+        tmp_path,
+        b"081109 203518 1 INFO dfs.X: Receiving blk_1\n081109 203519 1 INFO dfs.X: Receiving blk_2\nbad line\n",
+        "BlockId,Label\nblk_1,Normal\nblk_3,Anomaly\n",
+    )
+    out = tmp_path / "parsed"
+    assert main(["parse", "--raw", str(tmp_path), "--out", str(out)]) == 0
+    assert sorted(p.name for p in out.iterdir()) == ["blocks.parquet", "events.parquet", "templates.parquet"]
+    text = capsys.readouterr().out
+    assert text.startswith(f"3 lines -> 2 events, 1 templates, 2 blocks in {out} (")
+    assert "Not used: 1 unreadable headers, 0 lines with no block id, 0 lines cut at 4096 bytes\n" in text
+    assert text.endswith("Labels: 1 blocks unlabelled, 1 labelled blocks not in the log\n")
+
+
+def test_parse_before_data(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["parse", "--raw", str(tmp_path), "--out", str(tmp_path / "out")]) == 2
+    assert "run logad data first" in capsys.readouterr().err
+
+
+def test_parse_with_bad_labels(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    hdfs_folder(tmp_path, b"", "nope\n")
+    assert main(["parse", "--raw", str(tmp_path), "--out", str(tmp_path / "out")]) == 2
+    assert "BlockId,Label" in capsys.readouterr().err
+
+
+def test_parse_to_a_place_it_cant_write(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    hdfs_folder(tmp_path, b"081109 203518 1 INFO dfs.X: blk_1\n", "BlockId,Label\nblk_1,Normal\n")
+    blocker = tmp_path / "blocker"
+    blocker.write_text("a file, not a folder")
+    assert main(["parse", "--raw", str(tmp_path), "--out", str(blocker)]) == 2
+    assert f"can't write under {blocker}" in capsys.readouterr().err

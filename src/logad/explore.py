@@ -101,7 +101,7 @@ def _when(times: dict[bytes, datetime | None], line: bytes, header: re.Match[byt
     # Timestamps have one-second resolution, so the same 13 bytes repeat thousands of times.
     stamp = line[:13]
     if stamp not in times:
-        times[stamp] = _time(header.group(1), header.group(2))
+        times[stamp] = parse_time(header.group(1), header.group(2))
     return times[stamp]
 
 
@@ -117,7 +117,7 @@ def _count(blocks: dict[str, Block], ids: Iterable[bytes], when: datetime, warn:
             block.warn = block.warn or warn
 
 
-def _time(day: bytes, clock: bytes) -> datetime | None:
+def parse_time(day: bytes, clock: bytes) -> datetime | None:
     # Two-digit years are taken as 20yy, as strptime's %y does for 00-68; HDFS_v1 is 2008.
     try:
         return datetime(

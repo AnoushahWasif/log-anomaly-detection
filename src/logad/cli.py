@@ -2,13 +2,15 @@
 
 import argparse
 import sys
+import time
 from collections.abc import Sequence
 from importlib.metadata import version
 from pathlib import Path
 
-from logad import data, explore
+from logad import data, explore, parse
 
 OK, USAGE = 0, 2
+PARSED = Path("data/parsed")
 
 
 def parser() -> argparse.ArgumentParser:
@@ -21,6 +23,13 @@ def parser() -> argparse.ArgumentParser:
     look.add_argument(
         "--raw", type=Path, default=data.RAW, metavar="DIR", help=f"where logad data put it (default {data.RAW})"
     )
+    run = commands.add_parser("parse", help="parse the log with Drain into Parquet tables (a few minutes)")
+    run.add_argument(
+        "--raw", type=Path, default=data.RAW, metavar="DIR", help=f"where logad data put it (default {data.RAW})"
+    )
+    run.add_argument(
+        "--out", type=Path, default=PARSED, metavar="DIR", help=f"where to write the tables (default {PARSED})"
+    )
     return root
 
 
@@ -30,6 +39,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _data(args.raw)
     if args.command == "look":
         return _look(args.raw / "HDFS_v1")
+    if args.command == "parse":
+        return _parse(args.raw / "HDFS_v1", args.out)
     parser().print_help()
     return OK
 
@@ -62,4 +73,35 @@ def _look(folder: Path) -> int:
         print(f"logad: {e}", file=sys.stderr)
         return USAGE
     print(explore.report(summary, known), end="")
+    return OK
+
+
+def _parse(folder: Path, out: Path) -> int:
+    started = time.perf_counter()
+    try:
+        labels = explore.read_labels(folder / "preprocessed" / "anomaly_label.csv")
+        with (folder / "HDFS.log").open("rb") as f:
+            parsed = parse.parse(f)
+        blocks = parse.blocks_table(parsed, labels)
+        parse.write(parse.events_table(parsed), out / "events.parquet")
+        parse.write(parse.templates_table(parsed), out / "templates.parquet")
+        parse.write(blocks, out / "blocks.parquet")
+    except FileNotFoundError as e:
+        print(f"logad: {e.filename} is missing; run logad data first", file=sys.stderr)
+        return USAGE
+    except explore.LabelError as e:
+        print(f"logad: {e}", file=sys.stderr)
+        return USAGE
+    except OSError as e:
+        print(f"logad: can't write under {out}: {e.strerror or e}", file=sys.stderr)
+        return USAGE
+    unlabelled = blocks.column("label").null_count
+    missing = len(labels) - (blocks.num_rows - unlabelled)
+    print(
+        f"{parsed.lines:,} lines -> {len(parsed.block):,} events, {len(parsed.drain.clusters)} templates, "
+        f"{blocks.num_rows:,} blocks in {out} ({time.perf_counter() - started:.0f} s)\n"
+        f"Not used: {parsed.bad_header:,} unreadable headers, {parsed.no_block:,} lines with no block id, "
+        f"{parsed.cut:,} lines cut at {explore.MAX_LINE} bytes\n"
+        f"Labels: {unlabelled:,} blocks unlabelled, {missing:,} labelled blocks not in the log"
+    )
     return OK
