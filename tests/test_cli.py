@@ -1,3 +1,4 @@
+import json
 from collections.abc import Sequence
 from importlib.metadata import entry_points, version
 from pathlib import Path
@@ -211,3 +212,59 @@ def test_split_that_cannot_be_cut(tmp_path: Path, capsys: pytest.CaptureFixture[
     write_blocks(tmp_path, [1_226_262_918] * 10, [False] * 10)
     assert main(["split", "--parsed", str(tmp_path)]) == 2
     assert "same second" in capsys.readouterr().err
+
+
+def write_parsed(folder: Path, failing_every: int) -> None:
+    """1,000 blocks a second apart; every failing_every-th fails and logs an exception."""
+    import pyarrow as pa  # noqa: PLC0415
+
+    from logad import parse  # noqa: PLC0415
+
+    label = [i % failing_every == 0 for i in range(1000)]
+    table = pa.table(
+        {
+            "block": pa.array(range(1000), pa.int64()),
+            "first": pa.array(range(1000), pa.int64()).cast(pa.timestamp("s")).cast(pa.timestamp("ms")),
+            "events": pa.array([2] * 1000, pa.int32()),
+            "label": pa.array(label, pa.bool_()),
+            "sequence": pa.array([[0, 1 if bad else 0] for bad in label], pa.list_(pa.int32())),
+        },
+        schema=parse.BLOCKS,
+    )
+    parse.write(table, folder / "blocks.parquet")
+    templates = pa.table(
+        {"template": pa.array([0, 1], pa.int32()), "text": ["ok", "got exception"], "lines": pa.array([1, 1])},
+        schema=parse.TEMPLATES,
+    )
+    parse.write(templates, folder / "templates.parquet")
+
+
+def test_baselines_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write_parsed(tmp_path, failing_every=5)
+    out = tmp_path / "results"
+    assert main(["baselines", "--parsed", str(tmp_path), "--out", str(out), "--rounds", "5"]) == 0
+    printed = capsys.readouterr().out
+    assert printed.startswith("Test: 40 failing of 200 blocks (20.00%)")
+    assert "grep rule       1.000" in printed
+    saved = json.loads((out / "baselines.json").read_text())
+    assert set(saved["results"]) == {"grep rule", "rare template"}
+    assert saved["run"]["bootstrap"] == {"rounds": 5, "seed": 20081111}
+    assert saved["results"]["grep rule"]["test"]["at_threshold"]["recall"] == 1.0
+
+
+def test_baselines_before_parse(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["baselines", "--parsed", str(tmp_path)]) == 2
+    assert "run logad data and logad parse first" in capsys.readouterr().err
+
+
+def test_baselines_with_no_failures_to_find(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write_parsed(tmp_path, failing_every=10_000)  # only block 0 fails, so validation has none
+    assert main(["baselines", "--parsed", str(tmp_path), "--out", str(tmp_path / "r")]) == 2
+    assert "no failing blocks" in capsys.readouterr().err
+
+
+def test_baselines_cannot_write(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write_parsed(tmp_path, failing_every=5)
+    (tmp_path / "taken").write_text("a file where the folder should go")
+    assert main(["baselines", "--parsed", str(tmp_path), "--out", str(tmp_path / "taken"), "--rounds", "2"]) == 2
+    assert "can't write" in capsys.readouterr().err
