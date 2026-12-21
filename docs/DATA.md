@@ -74,3 +74,23 @@ Anomaly rate by when each block first appears (4-hour windows):
 - **The anomaly rate drifts.** Blocks first seen in the first eight hours are 4.4-6.0% anomalous, while the last window is 1.3%. With the time split, the test set will hold fewer anomalies than training. A threshold set as "flag the top 3%" would be tuned to the wrong rate, which is one more reason the headline is recall at a fixed alert budget, chosen on validation and reported with its precision.
 - **The cluster went quiet twice.** Two windows have 656 and 20 new blocks. Split boundaries are set by block counts (60/20/20 of blocks in first-seen order), not by clock time, so a quiet window can't leave a part nearly empty.
 - **The log is clean.** No lines without a block id, no unreadable headers, and the log and label file agree on every block. The parser still counts and reports these cases, because a log from another system will have them.
+
+## Parsing (day 3)
+
+`logad parse` runs Drain (`drain.py`, paper defaults: depth 4, similarity 0.5) over the whole log in 226 s and writes three Parquet tables to `data/parsed/` (56 MB in all): one row per event, one per template, one per block with its ordered template ids. Every line was used: no unreadable headers, no lines without a block id, no lines cut.
+
+`logad check-parse` lines our events up with Loghub's own parse (`Event_traces.csv`, 29 events) in 18 s:
+
+| | |
+|---|---|
+| Blocks compared | 575,061 (every block, every length equal) |
+| Templates | 46 ours, 29 Loghub's |
+| Grouping accuracy | 0.8457 |
+| Blocks that agree under the best mapping | 575,015 (99.99%) |
+
+The two numbers disagree because grouping accuracy counts every line of a merged template as wrong, however small the merge:
+
+- **One merge drives it.** Our `PacketResponder <NUM> for block <BLK> <*>` holds 1,706,679 "terminating" lines (Loghub E11) and 49 "Interrupted" lines (E8). The two messages differ in one token out of six, so Drain joins them, and that makes 15% of all lines "wrong". The 49 lines sit in 46 blocks, and all 46 are anomalous: E8 on its own would flag them, and our parse hides it. That's 46 of 16,838 anomalous blocks (0.27%). Day 9's error analysis checks whether other events still catch them.
+- **The rest are splits, which lose nothing.** Loghub keeps one template per exception message; Drain splits them by exception type (E7 `writeBlock ... received exception` becomes 8 templates; E10 and E14 become 6 and 5). Lines naming two target nodes get their own template, because their token count differs (E18 and E25, 165 lines each). A model sees finer events, not wrong ones.
+- **Not tuned away.** A rule that never wildcards a plain word would separate "terminating" from "Interrupted", but on SSH or CloudTrail logs it would make one template per username. Changing settings until we match Loghub's answer would fit the parser to its own checker. So the parse stays standard Drain and this section records its cost.
+
