@@ -3,16 +3,18 @@
 import argparse
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from importlib.metadata import version
 from pathlib import Path
 
 import pyarrow.parquet as pq
 
-from logad import check, data, explore, parse, split
+from logad import check, data, dataset, evaluate, explore, parse, results, split
+from logad.models import baselines
 
 OK, USAGE = 0, 2
 PARSED = Path("data/parsed")
+RESULTS = Path("results")
 
 
 def parser() -> argparse.ArgumentParser:
@@ -43,21 +45,31 @@ def parser() -> argparse.ArgumentParser:
     cut.add_argument(
         "--parsed", type=Path, default=PARSED, metavar="DIR", help=f"logad parse output (default {PARSED})"
     )
+    base = commands.add_parser("baselines", help="score the grep rule and rarest-template baselines on the time split")
+    base.add_argument(
+        "--parsed", type=Path, default=PARSED, metavar="DIR", help=f"logad parse output (default {PARSED})"
+    )
+    base.add_argument(
+        "--out", type=Path, default=RESULTS, metavar="DIR", help=f"where to write baselines.json (default {RESULTS})"
+    )
+    base.add_argument(
+        "--rounds", type=int, default=evaluate.ROUNDS, help=f"bootstrap rounds (default {evaluate.ROUNDS})"
+    )
     return root
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parser().parse_args(argv)
-    if args.command == "data":
-        return _data(args.raw)
-    if args.command == "look":
-        return _look(args.raw / "HDFS_v1")
-    if args.command == "parse":
-        return _parse(args.raw / "HDFS_v1", args.out)
-    if args.command == "check-parse":
-        return _check(args.raw / "HDFS_v1" / "preprocessed", args.parsed)
-    if args.command == "split":
-        return _split(args.parsed)
+    commands: dict[str, Callable[[], int]] = {
+        "data": lambda: _data(args.raw),
+        "look": lambda: _look(args.raw / "HDFS_v1"),
+        "parse": lambda: _parse(args.raw / "HDFS_v1", args.out),
+        "check-parse": lambda: _check(args.raw / "HDFS_v1" / "preprocessed", args.parsed),
+        "split": lambda: _split(args.parsed),
+        "baselines": lambda: _baselines(args.parsed, args.out / "baselines.json", args.rounds),
+    }
+    if args.command in commands:
+        return commands[args.command]()
     parser().print_help()
     return OK
 
@@ -163,4 +175,45 @@ def _split(parsed: Path) -> int:
     print(split.describe(by_time, first, label))
     print(f"Random, seed {split.SEED} (only for the comparison on day 9):")
     print(split.describe(split.by_random(labelled.num_rows), first, label), end="")
+    return OK
+
+
+def _baselines(parsed: Path, out: Path, rounds: int) -> int:
+    started = time.perf_counter()
+    try:
+        blocks = dataset.load(parsed)
+    except FileNotFoundError as e:
+        print(f"logad: {e.filename} is missing; run logad data and logad parse first", file=sys.stderr)
+        return USAGE
+    try:
+        parts = split.by_time(blocks.first)
+        train, _ = blocks.part(parts.train)
+        valid, test = blocks.part(parts.valid), blocks.part(parts.test)
+        rare = baselines.RareTemplate.fit(train)
+        found = {
+            "grep rule": results.summarize(
+                (baselines.grep_rule(valid[0], blocks.templates), valid[1]),
+                (baselines.grep_rule(test[0], blocks.templates), test[1]),
+                rounds=rounds,
+            ),
+            "rare template": results.summarize(
+                (rare.score(valid[0]), valid[1]), (rare.score(test[0]), test[1]), rounds=rounds
+            ),
+        }
+    except (split.SplitError, evaluate.MetricError, dataset.DatasetError, baselines.ModelError) as e:
+        print(f"logad: {e}", file=sys.stderr)
+        return USAGE
+    settings = {"budgets_per_1000": list(results.BUDGETS), "grep_keywords": baselines.KEYWORDS.pattern}
+    try:
+        results.write(found, out, settings | {"bootstrap": {"rounds": rounds, "seed": evaluate.SEED}})
+    except OSError as e:
+        print(f"logad: can't write {out}: {e.strerror or e}", file=sys.stderr)
+        return USAGE
+    share = test[1].mean()
+    print(
+        f"Test: {int(test[1].sum()):,} failing of {len(test[1]):,} blocks ({share:.2%}); "
+        f"a random ranking gets PR-AUC about {share:.3f}\n"
+    )
+    print(results.table(found))
+    print(f"Saved to {out} ({time.perf_counter() - started:.0f} s)")
     return OK
