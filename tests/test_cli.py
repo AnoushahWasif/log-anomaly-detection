@@ -68,3 +68,31 @@ def test_data_reports_a_folder_it_cant_write(
     monkeypatch.setattr(data, "download", no_space)
     assert main(["data", "--raw", str(tmp_path)]) == 2
     assert capsys.readouterr().err == f"logad: can't write under {tmp_path}: No space left on device\n"
+
+
+def test_look_prints_the_report(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    folder = tmp_path / "HDFS_v1"
+    (folder / "preprocessed").mkdir(parents=True)
+    (folder / "HDFS.log").write_bytes(
+        b"081109 203518 1 INFO dfs.X: Receiving blk_1\n081109 203519 1 WARN dfs.X: blk_2\n"
+    )
+    (folder / "preprocessed" / "anomaly_label.csv").write_text("BlockId,Label\nblk_1,Normal\nblk_2,Anomaly\n")
+    assert main(["look", "--raw", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert "Anomalous blocks   1 of 2 (50.00%)" in out
+
+
+def test_look_before_data_says_what_to_run(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["look", "--raw", str(tmp_path)]) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("logad: ")
+    assert err.endswith("is missing; run logad data first\n")
+
+
+def test_look_with_a_bad_label_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    folder = tmp_path / "HDFS_v1"
+    (folder / "preprocessed").mkdir(parents=True)
+    (folder / "HDFS.log").write_bytes(b"")
+    (folder / "preprocessed" / "anomaly_label.csv").write_text("wrong\n")
+    assert main(["look", "--raw", str(tmp_path)]) == 2
+    assert "should start with the header BlockId,Label" in capsys.readouterr().err
