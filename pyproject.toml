@@ -7,6 +7,7 @@ license = "MIT"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "httpx>=0.28.1",
+    "pyarrow>=22",
 ]
 
 [project.scripts]
@@ -33,6 +34,11 @@ ignore = ["PLR2004"]
 
 [tool.mypy]
 strict = true
+
+[[tool.mypy.overrides]]
+# pyarrow ships no type information; its values are checked by the tests instead.
+module = ["pyarrow", "pyarrow.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
