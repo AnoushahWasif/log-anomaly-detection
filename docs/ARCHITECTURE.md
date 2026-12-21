@@ -27,7 +27,7 @@ It's an ML project first, but the setting is security and operations work: the s
 
 - **Random splits leak the future.** Blocks overlap in time, and later blocks share failure patterns with earlier ones. The main split is by the time of each block's first line: train on the first 60%, choose thresholds on the next 20%, test once on the last 20%. A random split is run as well, only to show the gap.
 - **Unsupervised isn't label-free if you tune on labels.** PCA and isolation forest are fitted without labels, but any threshold chosen with labels is reported as such. The fully label-free number (a fixed contamination guess) is shown too.
-- **Parsing errors become model errors.** Templates come from Drain (the `drain3` library), run on the raw log. Its per-block event sequences are compared with Loghub's own parse (`Event_traces.csv`, 29 templates) for all 575,061 blocks before anything is trained on it. Loghub's preprocessed files are used only for that check, so the pipeline works on a log that doesn't come pre-parsed.
+- **Parsing errors become model errors.** Templates come from Drain (`drain.py`), run on the raw log. Its per-block event sequences are compared with Loghub's own parse (`Event_traces.csv`, 29 templates) for all 575,061 blocks before anything is trained on it. Loghub's preprocessed files are used only for that check, so the pipeline works on a log that doesn't come pre-parsed.
 - **The labels come from rules.** Loghub labelled anomalies with handcrafted rules, so "anomaly" means "matched those rules". A model can score well by learning the rules, and the error analysis looks at what the rules might miss.
 
 ## Setup
@@ -76,7 +76,7 @@ flowchart LR
 | # | Decision | Why |
 |---|---|---|
 | 1 | HDFS_v1 only, not BGL or Thunderbird | Labelled per block, small enough for a laptop, and the dataset most papers report on, so results can be compared. Others could be added through the same parser |
-| 2 | Our own Drain parse (`drain3`, MIT licence), checked block by block against Loghub's preprocessed traces | Standard, streaming, fast; a new log won't come pre-parsed, and checking first keeps parse errors from hiding in model scores |
+| 2 | Our own Drain (He et al., ICWS 2017) in `drain.py`, checked block by block against Loghub's preprocessed traces. Changed on day 3 from the `drain3` package | drain3's last release was July 2022 and it saves state with jsonpickle, which runs code on load. Drain is about 120 lines and fully tested here; with variables masked it parses 1 million HDFS lines in 6.5 s. A new log won't come pre-parsed, and checking first keeps parse errors from hiding in model scores |
 | 3 | Split by time; random split only as a comparison | The random split is the known way these results get inflated |
 | 4 | Alert budget as the main metric | It's the number an operator actually controls |
 | 5 | n-gram before LSTM | If counting next events works as well, the deep model isn't worth its cost; the comparison is the result |
