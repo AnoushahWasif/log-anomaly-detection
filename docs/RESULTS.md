@@ -1,6 +1,6 @@
 # Results
 
-Every number here is on the test part of the time split (the last 20% of blocks by first-seen time: 115,007 blocks, 1,679 failing, 1.46%), unless it says otherwise. Thresholds are chosen on validation only. Intervals are 95% bootstrap intervals over blocks (1,000 rounds). `logad baselines` and `logad unsupervised` write the full numbers, with the commit and data hash, to `results/`.
+Every number here is on the test part of the time split (the last 20% of blocks by first-seen time: 115,007 blocks, 1,679 failing, 1.46%), unless it says otherwise. Thresholds are chosen on validation only. Intervals are 95% bootstrap intervals over blocks (1,000 rounds). `logad baselines` and `logad unsupervised` write the full numbers to `results/`, with the data hash, the commit, whether tracked code had changes, and a hash of the package source. The source hash still identifies the code after a squash merge has rewritten the commit.
 
 An alert budget of 5 per 1,000 blocks is 575 alerts, fewer than the 1,679 failing blocks, so no detector can recall more than 34.2% at that budget. At 10 per 1,000 the ceiling is 68.5%; at 20 per 1,000 it's 100%.
 
@@ -18,7 +18,7 @@ An alert budget of 5 per 1,000 blocks is 575 alerts, fewer than the 1,679 failin
 - **Validation is easier than test for both.** PR-AUC on validation is 0.606 (grep) and 0.871 (rarest template), against 0.495 and 0.714 on test, in line with the lower failure share on test (1.46% against 3.48%).
 
 
-## PCA residual, no labels (day 5)
+## PCA residual and isolation forest, no labels (day 5)
 
 Fitted on training blocks without labels: keep the components that explain 95% of the variance, score each block by its squared residual off them (Xu et al., 2009). The label-free threshold is the Q-statistic at alpha = 0.001, worked out from the discarded eigenvalues; no label is used to fit or to set it.
 
@@ -27,10 +27,13 @@ Fitted on training blocks without labels: keep the components that explain 95% o
 | Rarest template (day 4) | 0.714 (0.692-0.734) | 68.4% | 72.4% | recall 72.4%, precision 71.4% | |
 | PCA on counts (4 components) | 0.794 (0.777-0.812) | 62.8% (60.6-65.2) | 85.2% (83.5-87.0) | 1,921 alerts, recall 85.2%, precision 74.4% | 1,829 alerts, recall 79.7%, precision 73.2% |
 | PCA on TF-IDF (5 components) | 0.957 (0.946-0.968) | 68.2% (65.0-71.5) | 96.4% (95.5-97.2) | 1,623 alerts, recall 96.4%, precision 99.7% | 1,621 alerts, recall 96.2%, precision 99.7% |
+| Isolation forest (counts or TF-IDF) | 0.760 (0.742-0.779) | 66.2% (63.7-67.9) | 70.5% (68.3-72.7) | 4,125 alerts, recall 86.5%, precision 35.2% | 4,209 alerts, recall 91.3%, precision 36.4% |
 
 - **Weighting matters more than the model.** The same PCA goes from 0.794 to 0.957 PR-AUC when counts are weighted by IDF. On raw counts the 4 components go to the templates whose counts vary most from block to block (served, "Got exception while serving", delete, verification), and the rare templates that mark a failure are small numbers next to them. IDF scales those up, and the fifth component it adds covers replication (received, transmitted, starting a transfer), which counts leave in the residual.
 - **Labels add almost nothing here.** The Q-statistic, set with no labels, lands within 2 alerts of the threshold chosen on labelled validation data (1,621 against 1,623). The fully label-free detector catches 96.2% of test failures at 99.7% precision.
 - **Validation is harder than test for PCA**, the reverse of the baselines: PR-AUC 0.859 on validation (label-free recall 77.3%, precision 99.8%). Day 9 looks at which failures make up each part.
+- **The isolation forest scores exactly the same on counts and TF-IDF.** TF-IDF only rescales each column, and a tree splits a column at a random point between its minimum and maximum, so the splits rescale with it and every block is isolated at the same depth. Weighting is the whole difference for PCA and none at all for the forest.
+- **The forest is the weaker label-free detector.** PR-AUC 0.760, below PCA even on raw counts. Its own cut (score above 0.5, from the paper; 100 trees, seeded) flags 4,209 test blocks to catch 91.3% of failures, so nearly two in three alerts are false. On validation it does better than on test (PR-AUC 0.811; the 0.5 cut catches 93.8% at 73.6% precision).
 - The fitted models are saved to `models/` and their SHA-256 hashes are recorded in `results/unsupervised.json`; loading checks the hash first.
 
 The bar for days 6 to 8 is now PCA on TF-IDF: 0.957 PR-AUC, 96.4% recall at 20 alerts per 1,000.

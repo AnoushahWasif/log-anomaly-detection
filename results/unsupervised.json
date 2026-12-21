@@ -1,9 +1,10 @@
 {
   "run": {
-    "created": "2026-12-21T21:51:49+00:00",
+    "created": "2026-12-21T22:11:24+00:00",
     "logad": "0.1.0",
-    "commit": "cdd739c21c2146ffac066d76070eceec56006031",
+    "commit": "1720e15425a089767ab6141c9484cd275e64a0cf",
     "uncommitted_changes": false,
+    "code_sha256": "b47875fa3fa2a5711500edfa36165f782b4a5227746aa378d0b1ae6c8b34ad34",
     "data_sha256": "04f919f2185821f23f045dca611a7586429bdabc601bd7b43f30005f8e289b01",
     "split": {
       "by": "first-seen time",
@@ -22,14 +23,27 @@
       "variance": 0.95,
       "alpha": 0.001
     },
+    "forest": {
+      "trees": 100,
+      "seed": 20081110,
+      "threshold": 0.5
+    },
     "models": {
       "PCA counts": {
         "file": "models/pca-counts.npz",
         "sha256": "cb61445907ea68b2ba55282b0450b05c5392ed572a7080a2adf1848ae2e35182"
       },
+      "forest counts": {
+        "file": "models/forest-counts.pkl",
+        "sha256": "d56c75497427484c4ded203123858b79875fd45b9e8145972fc4ec198d838d87"
+      },
       "PCA tf-idf": {
         "file": "models/pca-tf-idf.npz",
         "sha256": "c93714c03cdd42a267e1d9397c2935ac59eecc93048262484771b9aed767ffc2"
+      },
+      "forest tf-idf": {
+        "file": "models/forest-tf-idf.pkl",
+        "sha256": "c4c1f15567425c57bd9e2e512d1957d368a98200d00b484c715dbc026b541d62"
       }
     },
     "bootstrap": {
@@ -137,6 +151,104 @@
       "label_free_threshold": 4.682731896494796,
       "components": 4
     },
+    "forest counts": {
+      "threshold": 0.5099213853650137,
+      "valid": {
+        "blocks": 115017,
+        "failing": 4001,
+        "pr_auc": 0.8114774090062765,
+        "at_budget": {
+          "5": {
+            "alerts": 575,
+            "caught": 571.0,
+            "recall": 0.1427143214196451,
+            "precision": 0.9930434782608696
+          },
+          "10": {
+            "alerts": 1150,
+            "caught": 1106.0,
+            "recall": 0.27643089227693074,
+            "precision": 0.9617391304347827
+          },
+          "20": {
+            "alerts": 2300,
+            "caught": 1927.0,
+            "recall": 0.4816295926018495,
+            "precision": 0.8378260869565217
+          }
+        },
+        "at_threshold": {
+          "alerts": 5098,
+          "caught": 3754.0,
+          "recall": 0.9382654336415897,
+          "precision": 0.7363672028246371,
+          "f1": 0.8251456203978459
+        },
+        "at_label_free_threshold": {
+          "alerts": 5101,
+          "caught": 3754.0,
+          "recall": 0.9382654336415897,
+          "precision": 0.7359341305626348,
+          "f1": 0.8248736541419468
+        }
+      },
+      "test": {
+        "blocks": 115007,
+        "failing": 1679,
+        "pr_auc": 0.7602889143539794,
+        "pr_auc_95": [
+          0.7422704027422459,
+          0.7791449693965944
+        ],
+        "at_budget": {
+          "5": {
+            "alerts": 575,
+            "caught": 574.0,
+            "recall": 0.34187016081000593,
+            "precision": 0.9982608695652174,
+            "recall_95": [
+              0.3255942347704706,
+              0.358352213977252
+            ]
+          },
+          "10": {
+            "alerts": 1150,
+            "caught": 1112.0,
+            "recall": 0.6622989874925551,
+            "precision": 0.9669565217391304,
+            "recall_95": [
+              0.637227083294916,
+              0.678877484166454
+            ]
+          },
+          "20": {
+            "alerts": 2300,
+            "caught": 1183.0,
+            "recall": 0.7045860631328171,
+            "precision": 0.5143478260869565,
+            "recall_95": [
+              0.6833816842675915,
+              0.7272740833152528
+            ]
+          }
+        },
+        "at_threshold": {
+          "alerts": 4125,
+          "caught": 1452.0,
+          "recall": 0.8648004764740918,
+          "precision": 0.352,
+          "f1": 0.5003445899379738
+        },
+        "at_label_free_threshold": {
+          "alerts": 4209,
+          "caught": 1533.0,
+          "recall": 0.9130434782608695,
+          "precision": 0.36421952957947257,
+          "f1": 0.5207201086956522
+        }
+      },
+      "label_free_threshold": 0.5
+    },
     "PCA tf-idf": {
       "threshold": 2.223222972237662,
       "valid": {
@@ -235,6 +347,104 @@
       },
       "label_free_threshold": 7.565337065016831,
       "components": 5
+    },
+    "forest tf-idf": {
+      "threshold": 0.5099213853650137,
+      "valid": {
+        "blocks": 115017,
+        "failing": 4001,
+        "pr_auc": 0.8114774090062765,
+        "at_budget": {
+          "5": {
+            "alerts": 575,
+            "caught": 571.0,
+            "recall": 0.1427143214196451,
+            "precision": 0.9930434782608696
+          },
+          "10": {
+            "alerts": 1150,
+            "caught": 1106.0,
+            "recall": 0.27643089227693074,
+            "precision": 0.9617391304347827
+          },
+          "20": {
+            "alerts": 2300,
+            "caught": 1927.0,
+            "recall": 0.4816295926018495,
+            "precision": 0.8378260869565217
+          }
+        },
+        "at_threshold": {
+          "alerts": 5098,
+          "caught": 3754.0,
+          "recall": 0.9382654336415897,
+          "precision": 0.7363672028246371,
+          "f1": 0.8251456203978459
+        },
+        "at_label_free_threshold": {
+          "alerts": 5101,
+          "caught": 3754.0,
+          "recall": 0.9382654336415897,
+          "precision": 0.7359341305626348,
+          "f1": 0.8248736541419468
+        }
+      },
+      "test": {
+        "blocks": 115007,
+        "failing": 1679,
+        "pr_auc": 0.7602889143539794,
+        "pr_auc_95": [
+          0.7422704027422459,
+          0.7791449693965944
+        ],
+        "at_budget": {
+          "5": {
+            "alerts": 575,
+            "caught": 574.0,
+            "recall": 0.34187016081000593,
+            "precision": 0.9982608695652174,
+            "recall_95": [
+              0.3255942347704706,
+              0.358352213977252
+            ]
+          },
+          "10": {
+            "alerts": 1150,
+            "caught": 1112.0,
+            "recall": 0.6622989874925551,
+            "precision": 0.9669565217391304,
+            "recall_95": [
+              0.637227083294916,
+              0.678877484166454
+            ]
+          },
+          "20": {
+            "alerts": 2300,
+            "caught": 1183.0,
+            "recall": 0.7045860631328171,
+            "precision": 0.5143478260869565,
+            "recall_95": [
+              0.6833816842675915,
+              0.7272740833152528
+            ]
+          }
+        },
+        "at_threshold": {
+          "alerts": 4125,
+          "caught": 1452.0,
+          "recall": 0.8648004764740918,
+          "precision": 0.352,
+          "f1": 0.5003445899379738
+        },
+        "at_label_free_threshold": {
+          "alerts": 4209,
+          "caught": 1533.0,
+          "recall": 0.9130434782608695,
+          "precision": 0.36421952957947257,
+          "f1": 0.5207201086956522
+        }
+      },
+      "label_free_threshold": 0.5
     }
   }
 }

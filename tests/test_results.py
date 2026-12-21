@@ -1,5 +1,6 @@
 import json
 import shutil
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -89,3 +90,34 @@ def test_no_label_free_threshold_no_section() -> None:
     found = results.summarize(PART, PART, budgets=(50,), rounds=5)
     assert "label_free_threshold" not in found
     assert "without labels" not in results.table({"grep": found})
+
+
+def test_rewriting_results_does_not_count_as_changed_code(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(args: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, stdout="abc\n" if "rev-parse" in args else "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    assert results._git() == ("abc", False)
+    status = calls[1]
+    assert status[1:4] == ["status", "--porcelain", "--untracked-files=no"]
+    assert status[-2:] == [":(top)", ":(top,exclude)results"]
+
+
+def test_code_hash_follows_content_not_line_endings(tmp_path: Path) -> None:
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "a.py").write_bytes(b"x = 1\n")
+    (tmp_path / "sub" / "b.py").write_bytes(b"y = 2\n")
+    first = results.code_hash(tmp_path)
+    (tmp_path / "a.py").write_bytes(b"x = 1\r\n")
+    assert results.code_hash(tmp_path) == first
+    (tmp_path / "notes.txt").write_text("not code")
+    assert results.code_hash(tmp_path) == first
+    (tmp_path / "sub" / "b.py").write_bytes(b"y = 3\n")
+    assert results.code_hash(tmp_path) != first
+
+
+def test_run_details_carry_the_code_hash() -> None:
+    assert results.run_details({})["code_sha256"] == results.code_hash()

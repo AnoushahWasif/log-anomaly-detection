@@ -271,6 +271,7 @@ def test_baselines_cannot_write(tmp_path: Path, capsys: pytest.CaptureFixture[st
 
 
 def test_unsupervised_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from logad.models.iforest import Forest  # noqa: PLC0415
     from logad.models.pca import PCA  # noqa: PLC0415
 
     write_parsed(tmp_path, failing_every=5)
@@ -286,6 +287,9 @@ def test_unsupervised_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[s
     assert entry["file"].endswith("pca-tf-idf.npz")
     PCA.load(Path(entry["file"]), entry["sha256"])  # loads only if the recorded hash matches
     assert saved["results"]["PCA counts"]["components"] >= 1
+    assert set(saved["results"]) == {"PCA counts", "PCA tf-idf", "forest counts", "forest tf-idf"}
+    forest = saved["run"]["models"]["forest counts"]
+    Forest.load(Path(forest["file"]), forest["sha256"])
 
 
 def test_unsupervised_before_parse(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

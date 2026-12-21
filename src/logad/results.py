@@ -4,6 +4,7 @@ The threshold is chosen on validation and applied unchanged to test. Bootstrap i
 test only: validation is for choosing, test is what gets reported.
 """
 
+import hashlib
 import json
 import math
 import shutil
@@ -123,10 +124,21 @@ def run_details(settings: dict[str, Any]) -> dict[str, Any]:
         "logad": version("log-anomaly-detection"),
         "commit": commit,
         "uncommitted_changes": dirty,
+        "code_sha256": code_hash(),
         "data_sha256": data.SHA256,
         "split": {"by": "first-seen time", "fractions": list(split.FRACTIONS)},
         **settings,
     }
+
+
+def code_hash(package: Path = Path(__file__).parent) -> str:
+    """SHA-256 over the package's source, so a result still traces to its code after a squash merge rewrites
+    the commit. Line endings are normalised, so a Windows checkout and CI agree."""
+    digest = hashlib.sha256()
+    for path in sorted(package.rglob("*.py")):
+        digest.update(path.relative_to(package).as_posix().encode() + b"\0")
+        digest.update(path.read_bytes().replace(b"\r\n", b"\n") + b"\0")
+    return digest.hexdigest()
 
 
 def _git() -> tuple[str | None, bool | None]:
@@ -138,8 +150,12 @@ def _git() -> tuple[str | None, bool | None]:
     head = subprocess.run([git, "rev-parse", "HEAD"], capture_output=True, text=True, check=False)  # noqa: S603
     if head.returncode:
         return None, None
+    # Only tracked code counts: not untracked files, and not results/, which this run is rewriting.
     status = subprocess.run(  # noqa: S603
-        [git, "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True, check=False
+        [git, "status", "--porcelain", "--untracked-files=no", "--", ":(top)", ":(top,exclude)results"],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     return head.stdout.strip(), bool(status.stdout.strip())
 

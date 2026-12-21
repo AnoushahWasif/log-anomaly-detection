@@ -9,6 +9,7 @@ dependencies = [
     "httpx>=0.28.1",
     "numpy>=2.3",
     "pyarrow>=22",
+    "scikit-learn>=1.7",
 ]
 
 [project.scripts]
@@ -37,8 +38,8 @@ ignore = ["PLR2004"]
 strict = true
 
 [[tool.mypy.overrides]]
-# pyarrow ships no type information; its values are checked by the tests instead.
-module = ["pyarrow", "pyarrow.*"]
+# pyarrow and scikit-learn ship no type information; their values are checked by the tests instead.
+module = ["pyarrow", "pyarrow.*", "sklearn", "sklearn.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
