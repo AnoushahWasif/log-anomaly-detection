@@ -94,3 +94,18 @@ The two numbers disagree because grouping accuracy counts every line of a merged
 - **The rest are splits, which lose nothing.** Loghub keeps one template per exception message; Drain splits them by exception type (E7 `writeBlock ... received exception` becomes 8 templates; E10 and E14 become 6 and 5). Lines naming two target nodes get their own template, because their token count differs (E18 and E25, 165 lines each). A model sees finer events, not wrong ones.
 - **Not tuned away.** A rule that never wildcards a plain word would separate "terminating" from "Interrupted", but on SSH or CloudTrail logs it would make one template per username. Changing settings until we match Loghub's answer would fit the parser to its own checker. So the parse stays standard Drain and this section records its cost.
 
+
+## Split (day 4)
+
+`logad split` orders the 575,061 blocks by the time of their first line and cuts them 60/20/20 by count. Blocks that start in the same second stay on one side of a cut; that moved the two cuts by 1 and 2 blocks. Every validation block starts after every training block, and every test block after every validation block.
+
+| Part | Blocks | Failing | Share | First block starts | Last block starts |
+|---|---|---|---|---|---|
+| train | 345,037 | 11,158 | 3.23% | 2008-11-09 20:35:18 | 2008-11-11 04:17:26 |
+| valid | 115,017 | 4,001 | 3.48% | 2008-11-11 04:17:27 | 2008-11-11 07:42:33 |
+| test | 115,007 | 1,679 | 1.46% | 2008-11-11 07:42:34 | 2008-11-11 11:04:13 |
+
+- **The test part fails less than half as often as training.** That is the drift from the table above, landing on the last 3.4 hours. Precision on test will be lower than on validation for any model, so test precision is reported next to the share a model that guesses at random would get (1.46%).
+- **Training covers 31.7 hours, validation and test about 3.4 hours each.** The quiet windows on 10 November sit inside training, so the split is by blocks, not by clock time, as planned.
+- **A random split hides all of this.** With seed 20081109 every part is 2.92-2.94% failing and spans the whole log. That split is kept only for the comparison on day 9.
+- **Blocks are cut by when they start, and many run on past the cut.** The median block is written to for 2 hours (7,229 s; 99th percentile 14.8 h). 72,113 training blocks (886 failing) still get lines after validation starts, 63,965 validation blocks after test starts, and 1,470 training blocks reach into the test hours. No block is in two parts, so no label leaks, but training does see some activity from later hours. Day 9 measures how much that matters by cutting training blocks off at the validation start.
