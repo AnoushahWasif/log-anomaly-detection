@@ -74,3 +74,18 @@ def test_table() -> None:
     assert "recall @50/1k" in head
     assert row.startswith("grep rule")
     assert results.table({}).startswith("detector")
+
+
+def test_a_label_free_threshold_is_reported_on_both_parts() -> None:
+    found = results.summarize(PART, PART, budgets=(50,), rounds=5, label_free=1.5)
+    assert found["label_free_threshold"] == 1.5
+    for part in ("valid", "test"):
+        point = found[part]["at_label_free_threshold"]
+        assert point["alerts"] == int((SCORES >= 1.5).sum())
+    assert "With the threshold each detector set without labels:" in results.table({"pca": found})
+
+
+def test_no_label_free_threshold_no_section() -> None:
+    found = results.summarize(PART, PART, budgets=(50,), rounds=5)
+    assert "label_free_threshold" not in found
+    assert "without labels" not in results.table({"grep": found})

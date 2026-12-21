@@ -23,14 +23,25 @@ Part = tuple[Scores, Labels]
 
 
 def summarize(
-    valid: Part, test: Part, *, budgets: tuple[int, ...] = BUDGETS, rounds: int = evaluate.ROUNDS
+    valid: Part,
+    test: Part,
+    *,
+    budgets: tuple[int, ...] = BUDGETS,
+    rounds: int = evaluate.ROUNDS,
+    label_free: float | None = None,
 ) -> dict[str, Any]:
+    """label_free is a threshold the detector set without labels, reported next to the validation one."""
     threshold = evaluate.best_threshold(*valid)
-    return {
+    found: dict[str, Any] = {
         "threshold": _number(threshold),
         "valid": _part(*valid, threshold=threshold, budgets=budgets, rounds=0),
         "test": _part(*test, threshold=threshold, budgets=budgets, rounds=rounds),
     }
+    if label_free is not None:
+        found["label_free_threshold"] = _number(label_free)
+        for name, (scores, labels) in (("valid", valid), ("test", test)):
+            found[name]["at_label_free_threshold"] = _point(evaluate.at_threshold(scores, labels, label_free))
+    return found
 
 
 def _part(scores: Scores, labels: Labels, *, threshold: float, budgets: tuple[int, ...], rounds: int) -> dict[str, Any]:
@@ -53,15 +64,18 @@ def _part(scores: Scores, labels: Labels, *, threshold: float, budgets: tuple[in
         if rounds:
             row["recall_95"] = evaluate.interval(_recall_at(budget), scores, labels, rounds=rounds)
         out["at_budget"][str(budget)] = row
-    point = evaluate.at_threshold(scores, labels, threshold)
-    out["at_threshold"] = {
+    out["at_threshold"] = _point(evaluate.at_threshold(scores, labels, threshold))
+    return out
+
+
+def _point(point: evaluate.Point) -> dict[str, Any]:
+    return {
         "alerts": point.alerts,
         "caught": point.caught,
         "recall": point.recall,
         "precision": point.precision,
         "f1": point.f1,
     }
-    return out
 
 
 def _recall_at(budget: int) -> Callable[[Scores, Labels], float]:
@@ -84,6 +98,13 @@ def table(results: dict[str, dict[str, Any]]) -> str:
             line += f"{row['recall']:>9.1%} p {row['precision']:>5.1%}"
         line += f"{test['at_threshold']['f1']:>17.3f}{test['at_threshold']['alerts']:>9,}"
         rows.append(line)
+    free = {name: r["test"]["at_label_free_threshold"] for name, r in results.items() if "label_free_threshold" in r}
+    if free:
+        rows.append("\nWith the threshold each detector set without labels:")
+        rows.extend(
+            f"{name:<16}{p['alerts']:>9,} alerts  recall {p['recall']:.1%}  precision {p['precision']:.1%}"
+            for name, p in free.items()
+        )
     return "\n".join(rows) + "\n"
 
 
