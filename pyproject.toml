@@ -1,0 +1,49 @@
+[project]
+name = "log-anomaly-detection"
+version = "0.1.0"
+description = "Find failing jobs in system logs: HDFS log anomaly detection with an alert budget"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "httpx>=0.28.1",
+]
+
+[project.scripts]
+logad = "logad.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/logad"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+# S is ruff's port of bandit's security checks.
+select = ["E", "F", "W", "I", "B", "UP", "S", "N", "SIM", "RUF", "PT", "PL"]
+ignore = ["PLR2004"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.mypy]
+strict = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers --cov=logad --cov-report=term-missing --cov-fail-under=90"
+filterwarnings = ["error"]
+
+[dependency-groups]
+dev = [
+    "mypy>=1.18",
+    "pip-audit>=2.9",
+    "pytest>=8.4",
+    "pytest-cov>=7.0",
+    "ruff>=0.14",
+]
