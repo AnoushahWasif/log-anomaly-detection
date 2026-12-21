@@ -1,12 +1,10 @@
 from importlib.metadata import entry_points, version
+from pathlib import Path
 
 import pytest
 
+from logad import data
 from logad.cli import main
-
-
-def test_no_arguments_is_fine() -> None:
-    assert main([]) == 0
 
 
 def test_version(capsys: pytest.CaptureFixture[str]) -> None:
@@ -19,3 +17,54 @@ def test_version(capsys: pytest.CaptureFixture[str]) -> None:
 def test_console_script_is_installed() -> None:
     (script,) = entry_points(group="console_scripts", name="logad")
     assert script.value == "logad.cli:main"
+
+
+def test_help_with_no_command(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main([]) == 0
+    assert "data" in capsys.readouterr().out
+
+
+def test_data_downloads_then_unzips(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    calls: list[tuple[str, Path]] = []
+
+    def fake_download(dest: Path, client: object) -> Path:
+        calls.append(("download", dest))
+        return dest
+
+    def fake_extract(archive: Path, target: Path) -> list[Path]:
+        calls.append(("extract", target))
+        return [target / "HDFS.log", target / "preprocessed" / "anomaly_label.csv"]
+
+    monkeypatch.setattr(data, "download", fake_download)
+    monkeypatch.setattr(data, "extract", fake_extract)
+    assert main(["data", "--raw", str(tmp_path)]) == 0
+    assert calls == [("download", tmp_path / "HDFS_v1.zip"), ("extract", tmp_path / "HDFS_v1")]
+    assert capsys.readouterr().out == (
+        f"{tmp_path / 'HDFS_v1.zip'} verified (MD5 and SHA-256), 2 files in {tmp_path / 'HDFS_v1'}\n"
+    )
+
+
+def test_data_errors_exit_2_with_the_message(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def refuse(dest: Path, client: object) -> Path:
+        raise data.DataError("HDFS_v1.zip doesn't match the pinned hashes; delete it and download again")
+
+    monkeypatch.setattr(data, "download", refuse)
+    assert main(["data", "--raw", str(tmp_path)]) == 2
+    assert (
+        capsys.readouterr().err == "logad: HDFS_v1.zip doesn't match the pinned hashes; delete it and download again\n"
+    )
+
+
+def test_data_reports_a_folder_it_cant_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def no_space(dest: Path, client: object) -> Path:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(data, "download", no_space)
+    assert main(["data", "--raw", str(tmp_path)]) == 2
+    assert capsys.readouterr().err == f"logad: can't write under {tmp_path}: No space left on device\n"
