@@ -37,3 +37,18 @@ Fitted on training blocks without labels: keep the components that explain 95% o
 - The fitted models are saved to `models/` and their SHA-256 hashes are recorded in `results/unsupervised.json`; loading checks the hash first.
 
 The bar for days 6 to 8 is now PCA on TF-IDF: 0.957 PR-AUC, 96.4% recall at 20 alerts per 1,000.
+
+## Supervised reference (day 6)
+
+Trained on the training part's labels, on count vectors: logistic regression (standardised, balanced class weights) and scikit-learn's histogram gradient boosting (200 rounds, seeded). These show how much labels add; they're not the goal, because a real log rarely comes labelled.
+
+| Detector | PR-AUC | Recall @ 10/1k | Recall @ 20/1k | Validation threshold |
+|---|---|---|---|---|
+| PCA on TF-IDF, no labels (day 5) | 0.957 (0.946-0.968) | 68.2% | 96.4% | 1,623 alerts, recall 96.4%, precision 99.7% |
+| Logistic regression | 0.994 (0.990-0.997) | 68.4% (65.2-71.7) | 99.5% (99.2-99.8) | 1,667 alerts, recall 99.2%, precision 99.9% |
+| Gradient boosting | 0.9996 (0.9991-0.9999) | 68.5% (65.3-71.8) | 100% | 1,675 alerts, recall 99.7%, precision 99.9% |
+
+- **With labels, HDFS is close to solved from event counts alone.** Gradient boosting ranks all but a handful of failing test blocks above every normal one. The label-free PCA gets within 0.04 PR-AUC of that.
+- **The strongest single signal is a count.** HDFS writes each block to 3 machines, and a finished copy logs "Received block ... of size" once. Every one of the 113,328 normal test blocks logs it exactly 3 times. Failing blocks log it 3 times (645) or not at all (1,034). A one-rule decision tree, "two or fewer", flags 61.6% of test failures with no false alarms.
+- **That explains the baseline's blind spot.** All 463 failures the rarest-template baseline misses at 20 per 1,000 have no "Received" line: the write failed before any copy was made, so the block is made only of common lines. Counting how often a template appears catches them; asking which templates appear can't.
+- **PCA misses a different kind.** All 63 failing test blocks below PCA's label-free threshold have the full 3 receives, so their problem comes later in the block's life. Day 9 looks at what they have in common.
