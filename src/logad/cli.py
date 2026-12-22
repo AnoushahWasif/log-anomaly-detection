@@ -11,7 +11,7 @@ import pyarrow.parquet as pq
 
 from logad import check, data, dataset, evaluate, explore, parse, results, split, store
 from logad.features import Vocabulary
-from logad.models import baselines, iforest, pca
+from logad.models import baselines, iforest, pca, supervised
 
 OK, USAGE = 0, 2
 PARSED = Path("data/parsed")
@@ -72,6 +72,19 @@ def parser() -> argparse.ArgumentParser:
     free.add_argument(
         "--rounds", type=int, default=evaluate.ROUNDS, help=f"bootstrap rounds (default {evaluate.ROUNDS})"
     )
+    taught = commands.add_parser("supervised", help="fit the supervised reference models on training labels")
+    taught.add_argument(
+        "--parsed", type=Path, default=PARSED, metavar="DIR", help=f"logad parse output (default {PARSED})"
+    )
+    taught.add_argument(
+        "--out", type=Path, default=RESULTS, metavar="DIR", help=f"where to write supervised.json (default {RESULTS})"
+    )
+    taught.add_argument(
+        "--models", type=Path, default=MODELS, metavar="DIR", help=f"where to save fitted models (default {MODELS})"
+    )
+    taught.add_argument(
+        "--rounds", type=int, default=evaluate.ROUNDS, help=f"bootstrap rounds (default {evaluate.ROUNDS})"
+    )
     return root
 
 
@@ -85,6 +98,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "split": lambda: _split(args.parsed),
         "baselines": lambda: _baselines(args.parsed, args.out / "baselines.json", args.rounds),
         "unsupervised": lambda: _unsupervised(args.parsed, args.out / "unsupervised.json", args.models, args.rounds),
+        "supervised": lambda: _supervised(args.parsed, args.out / "supervised.json", args.models, args.rounds),
     }
     if args.command in commands:
         return commands[args.command]()
@@ -277,6 +291,50 @@ def _unsupervised(parsed: Path, out: Path, models: Path, rounds: int) -> int:
         "budgets_per_1000": list(results.BUDGETS),
         "pca": {"variance": pca.VARIANCE, "alpha": pca.ALPHA},
         "forest": {"trees": iforest.TREES, "seed": iforest.SEED, "threshold": iforest.THRESHOLD},
+        "models": saved,
+        "bootstrap": {"rounds": rounds, "seed": evaluate.SEED},
+    }
+    try:
+        results.write(found, out, settings)
+    except OSError as e:
+        print(f"logad: can't write {out}: {e.strerror or e}", file=sys.stderr)
+        return USAGE
+    print(results.table(found))
+    print(f"Saved to {out}, models in {models} ({time.perf_counter() - started:.0f} s)")
+    return OK
+
+
+def _supervised(parsed: Path, out: Path, models: Path, rounds: int) -> int:
+    started = time.perf_counter()
+    try:
+        blocks = dataset.load(parsed)
+    except FileNotFoundError as e:
+        print(f"logad: {e.filename} is missing; run logad data and logad parse first", file=sys.stderr)
+        return USAGE
+    found: dict[str, dict[str, object]] = {}
+    saved: dict[str, dict[str, str]] = {}
+    try:
+        parts = split.by_time(blocks.first)
+        train, valid, test = (blocks.part(p) for p in (parts.train, parts.valid, parts.test))
+        vocab = Vocabulary.fit(train[0])
+        x_train, x_valid, x_test = (vocab.counts(p[0]) for p in (train, valid, test))
+        for kind in supervised.KINDS:
+            model = supervised.Classifier.fit(kind, x_train, train[1])
+            path = models / f"{kind}-counts.pkl"
+            saved[kind] = {"file": path.as_posix(), "sha256": model.save(path)}
+            found[kind] = results.summarize(
+                (model.score(x_valid), valid[1]), (model.score(x_test), test[1]), rounds=rounds
+            )
+    except (split.SplitError, evaluate.MetricError, dataset.DatasetError, supervised.ModelError) as e:
+        print(f"logad: {e}", file=sys.stderr)
+        return USAGE
+    except (OSError, store.StoreError) as e:
+        print(f"logad: can't save a model under {models}: {e}", file=sys.stderr)
+        return USAGE
+    settings = {
+        "budgets_per_1000": list(results.BUDGETS),
+        "features": "counts",
+        "supervised": {"seed": supervised.SEED, "boosting_rounds": supervised.ROUNDS},
         "models": saved,
         "bootstrap": {"rounds": rounds, "seed": evaluate.SEED},
     }

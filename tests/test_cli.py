@@ -326,3 +326,40 @@ def test_unsupervised_cannot_write_results(tmp_path: Path, capsys: pytest.Captur
     ]
     assert main([*args, "--rounds", "2"]) == 2
     assert "can't write" in capsys.readouterr().err
+
+
+def test_supervised_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from logad.models.supervised import Classifier  # noqa: PLC0415
+
+    write_parsed(tmp_path, failing_every=5)
+    out, models = tmp_path / "results", tmp_path / "models"
+    args = ["supervised", "--parsed", str(tmp_path), "--out", str(out), "--models", str(models), "--rounds", "5"]
+    assert main(args) == 0
+    assert "boosting" in capsys.readouterr().out
+    saved = json.loads((out / "supervised.json").read_text())
+    assert set(saved["results"]) == {"logistic", "boosting"}
+    entry = saved["run"]["models"]["logistic"]
+    Classifier.load("logistic", Path(entry["file"]), entry["sha256"])
+    assert saved["results"]["boosting"]["test"]["pr_auc"] == 1.0
+
+
+def test_supervised_before_parse(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["supervised", "--parsed", str(tmp_path)]) == 2
+    assert "run logad data and logad parse first" in capsys.readouterr().err
+
+
+def test_supervised_with_no_failures_to_find(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write_parsed(tmp_path, failing_every=10_000)  # only block 0 fails: training has both kinds, validation none
+    args = ["supervised", "--parsed", str(tmp_path), "--out", str(tmp_path / "r"), "--models", str(tmp_path / "m")]
+    assert main(args) == 2
+    assert "no failing blocks" in capsys.readouterr().err
+
+
+def test_supervised_cannot_save_or_write(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write_parsed(tmp_path, failing_every=5)
+    (tmp_path / "taken").write_text("a file where the folder should go")
+    base = ["supervised", "--parsed", str(tmp_path), "--rounds", "2"]
+    assert main([*base, "--models", str(tmp_path / "taken")]) == 2
+    assert "can't save a model" in capsys.readouterr().err
+    assert main([*base, "--models", str(tmp_path / "m"), "--out", str(tmp_path / "taken")]) == 2
+    assert "can't write" in capsys.readouterr().err
