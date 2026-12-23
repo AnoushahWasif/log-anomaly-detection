@@ -1,0 +1,127 @@
+"""n-gram next-event model: the counting version of DeepLog (Du et al., CCS 2017).
+
+Trained on normal blocks only. For every context (the n-1 events before a position) it counts which event
+came next. A start marker pads the front, and an end marker is the event after the last line, so a block
+that stops early (a write that never finished) is a surprise too. An unseen context backs off to its
+longest seen suffix; the empty context is always seen.
+
+Two scores per block, both the worst over its events:
+- rank: where the actual next event ranks among the context's continuations, most common first (ties by
+  event id). An event never seen after that context ranks last, at V + 1, V being the number of distinct
+  next events. DeepLog's rule "flag a block with any event outside the top k" is the threshold rank > k.
+- surprise: -log P(event | context), smoothed by adding ALPHA to every count so a never-seen event gets a
+  large but finite score.
+
+Counts for the longest n also hold every shorter n, so one fit serves every n up to it (`shorter`).
+"""
+
+import math
+from collections import Counter
+from pathlib import Path
+from typing import Self
+
+import numpy as np
+
+from logad import store
+from logad.dataset import Blocks, Scores
+
+START, END, PAD = -1, -2, -3
+ALPHA = 0.1
+K = 9  # DeepLog's g for HDFS: the label-free choice of k
+
+Context = tuple[int, ...]
+
+
+class ModelError(ValueError):
+    pass
+
+
+class NGram:
+    def __init__(self, n: int, counts: dict[Context, Counter[int]]) -> None:
+        if n < 1:
+            raise ModelError(f"n must be at least 1, not {n}")
+        if () not in counts:
+            raise ModelError("no training events")
+        self.n = n
+        self.counts = counts
+        self.events = len(counts[()])  # V: distinct next events seen, the end marker included
+        self._ranks = {
+            ctx: {e: r for r, (e, _) in enumerate(sorted(c.items(), key=lambda x: (-x[1], x[0])), start=1)}
+            for ctx, c in counts.items()
+        }
+        self._totals = {ctx: sum(c.values()) for ctx, c in counts.items()}
+
+    @classmethod
+    def fit(cls, blocks: Blocks, n: int) -> Self:
+        if n < 1:
+            raise ModelError(f"n must be at least 1, not {n}")
+        counts: dict[Context, Counter[int]] = {}
+        ids = blocks.ids.tolist()
+        for start, end in zip(blocks.starts[:-1].tolist(), blocks.starts[1:].tolist(), strict=True):
+            padded = [START] * (n - 1) + ids[start:end] + [END]
+            for i in range(n - 1, len(padded)):
+                event = padded[i]
+                for length in range(n):
+                    counts.setdefault(tuple(padded[i - length : i]), Counter())[event] += 1
+        return cls(n, counts)
+
+    def shorter(self, n: int) -> Self:
+        """The same model with contexts cut to n - 1 events: identical to fitting with n."""
+        if not 1 <= n <= self.n:
+            raise ModelError(f"n must be between 1 and {self.n}, not {n}")
+        # Contexts start with START padding up to the fitted n; for a smaller n, drop the extra padding.
+        kept = {ctx: c for ctx, c in self.counts.items() if len(ctx) < n}
+        return type(self)(n, kept)
+
+    def score(self, blocks: Blocks) -> tuple[Scores, Scores]:
+        """Worst rank and worst surprise in each block."""
+        worst_rank, worst_surprise = np.empty(len(blocks)), np.empty(len(blocks))
+        ids = blocks.ids.tolist()
+        bounds = zip(blocks.starts[:-1].tolist(), blocks.starts[1:].tolist(), strict=True)
+        for b, (start, end) in enumerate(bounds):
+            padded = [START] * (self.n - 1) + ids[start:end] + [END]
+            rank, surprise = 0, 0.0
+            for i in range(self.n - 1, len(padded)):
+                r, s = self._event(tuple(padded[i - self.n + 1 : i]), padded[i])
+                rank, surprise = max(rank, r), max(surprise, s)
+            worst_rank[b], worst_surprise[b] = rank, surprise
+        return worst_rank, worst_surprise
+
+    def _event(self, context: Context, event: int) -> tuple[int, float]:
+        while context not in self.counts:
+            context = context[1:]
+        count = self.counts[context].get(event, 0)
+        rank = self._ranks[context].get(event, self.events + 1)
+        surprise = -math.log((count + ALPHA) / (self._totals[context] + ALPHA * (self.events + 1)))
+        return rank, surprise
+
+    def save(self, path: Path) -> str:
+        width = max(self.n - 1, 1)
+        rows = [(ctx, e, c) for ctx, counter in self.counts.items() for e, c in counter.items()]
+        contexts = np.full((len(rows), width), PAD, dtype=np.int32)
+        for i, (ctx, _, _) in enumerate(rows):
+            contexts[i, : len(ctx)] = ctx
+        return store.save_arrays(
+            path,
+            {
+                "n": np.array(self.n),
+                "contexts": contexts,
+                "lengths": np.array([len(ctx) for ctx, _, _ in rows], dtype=np.int32),
+                "events": np.array([e for _, e, _ in rows], dtype=np.int32),
+                "counts": np.array([c for _, _, c in rows], dtype=np.int64),
+            },
+        )
+
+    @classmethod
+    def load(cls, path: Path, sha256: str) -> Self:
+        saved = store.load_arrays(path, sha256)
+        counts: dict[Context, Counter[int]] = {}
+        for row, length, event, count in zip(
+            saved["contexts"].tolist(),
+            saved["lengths"].tolist(),
+            saved["events"].tolist(),
+            saved["counts"].tolist(),
+            strict=True,
+        ):
+            counts.setdefault(tuple(row[:length]), Counter())[event] = count
+        return cls(int(saved["n"]), counts)
