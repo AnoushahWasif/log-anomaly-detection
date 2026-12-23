@@ -551,3 +551,78 @@ def test_errors_without_an_ngram_result(every_model: Path, tmp_path: Path, capsy
     path.write_text(json.dumps(body))
     assert main(["errors", "--parsed", str(folder), "--results", str(folder / "results")]) == 2
     assert "has no n-gram surprise result" in capsys.readouterr().err
+
+
+def write_events(folder: Path, failing_every: int, late: int = 300) -> None:
+    """events.parquet for write_parsed's blocks: block i logs its two lines at i s and i + late s."""
+    import pyarrow as pa  # noqa: PLC0415
+
+    from logad import parse  # noqa: PLC0415
+
+    rows = [
+        (i, t, 1 if (i % failing_every == 0 and j == 1) else 0)
+        for i in range(1000)
+        for j, t in enumerate((i, i + late))
+    ]
+    rows.sort(key=lambda r: r[1])
+    events = pa.table(
+        {
+            "line": pa.array(range(len(rows)), pa.int64()),
+            "block": pa.array([r[0] for r in rows], pa.int64()),
+            "time": pa.array([r[1] for r in rows], pa.int64()).cast(pa.timestamp("s")).cast(pa.timestamp("ms")),
+            "template": pa.array([r[2] for r in rows], pa.int32()),
+        },
+        schema=parse.EVENTS,
+    )
+    parse.write(events, folder / "events.parquet")
+
+
+def test_leakage_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write_parsed(tmp_path, failing_every=5)
+    write_events(tmp_path, failing_every=5)
+    out = tmp_path / "results"
+    assert main(["leakage", "--parsed", str(tmp_path), "--out", str(out), "--rounds", "2"]) == 0
+    printed = capsys.readouterr().out
+    assert printed.startswith("Test PR-AUC\n  detector")
+    saved = json.loads((out / "leakage.json").read_text())["results"]
+    assert list(saved) == ["time split", "random split", "time split, cut at validation start"]
+    # Validation starts at 600 s; blocks 300 to 599 log their second line at 600 s or later.
+    assert saved["time split"]["trained_on"] == {"blocks": 600, "events": 1200, "still_running": 0}
+    assert saved["time split, cut at validation start"]["trained_on"] == {
+        "blocks": 600,
+        "events": 900,
+        "still_running": 300,
+    }
+    timed, cut = saved["time split"]["detectors"], saved["time split, cut at validation start"]["detectors"]
+    assert timed["grep rule"] == cut["grep rule"]  # nothing learned, same test blocks
+    assert set(timed) == {"grep rule", "rare template", "PCA tf-idf", "n-gram surprise (n=8)"}
+
+
+def test_leakage_before_parse(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write_parsed(tmp_path, failing_every=5)  # no events.parquet
+    assert main(["leakage", "--parsed", str(tmp_path)]) == 2
+    assert "events.parquet is missing" in capsys.readouterr().err
+
+
+def test_leakage_with_events_from_another_parse(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write_parsed(tmp_path, failing_every=5)
+    write_events(tmp_path, failing_every=3)
+    assert main(["leakage", "--parsed", str(tmp_path), "--out", str(tmp_path / "results")]) == 2
+    assert "don't match" in capsys.readouterr().err
+
+
+def test_leakage_cannot_write(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write_parsed(tmp_path, failing_every=5)
+    write_events(tmp_path, failing_every=5)
+    (tmp_path / "results" / "leakage.json").mkdir(parents=True)
+    assert main(["leakage", "--parsed", str(tmp_path), "--out", str(tmp_path / "results"), "--rounds", "2"]) == 2
+    assert "can't write" in capsys.readouterr().err
+
+
+def test_leakage_with_no_failing_blocks_to_score(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write_parsed(tmp_path, failing_every=1000)  # only block 0 fails, and it's in training
+    write_events(tmp_path, failing_every=1000)
+    assert main(["leakage", "--parsed", str(tmp_path), "--out", str(tmp_path / "results"), "--rounds", "2"]) == 2
+    err = capsys.readouterr().err
+    assert err == "logad: no failing blocks, so recall is undefined\n"
+    assert not (tmp_path / "results" / "leakage.json").exists()

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 
-from logad import check, data, dataset, errors, evaluate, explore, parse, results, split, store
+from logad import check, data, dataset, errors, evaluate, explore, leakage, parse, results, split, store
 from logad.features import Vocabulary
 from logad.models import baselines, iforest, lstm, ngram, pca, supervised
 
@@ -119,6 +119,16 @@ def parser() -> argparse.ArgumentParser:
         "--rounds", type=int, default=evaluate.ROUNDS, help=f"bootstrap rounds (default {evaluate.ROUNDS})"
     )
     deep.add_argument("--epochs", type=int, default=lstm.EPOCHS, help=f"training epochs (default {lstm.EPOCHS})")
+    leak = commands.add_parser("leakage", help="the same detectors on a random split and with training cut at a moment")
+    leak.add_argument(
+        "--parsed", type=Path, default=PARSED, metavar="DIR", help=f"logad parse output (default {PARSED})"
+    )
+    leak.add_argument(
+        "--out", type=Path, default=RESULTS, metavar="DIR", help=f"where to write leakage.json (default {RESULTS})"
+    )
+    leak.add_argument(
+        "--rounds", type=int, default=evaluate.ROUNDS, help=f"bootstrap rounds (default {evaluate.ROUNDS})"
+    )
     miss = commands.add_parser("errors", help="what the saved models miss on test, and whether anything could catch it")
     miss.add_argument(
         "--parsed", type=Path, default=PARSED, metavar="DIR", help=f"logad parse output (default {PARSED})"
@@ -146,6 +156,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "supervised": lambda: _supervised(args.parsed, args.out / "supervised.json", args.models, args.rounds),
         "sequence": lambda: _sequence(args.parsed, args.out / "sequence.json", args.models, args.rounds, args.max_n),
         "errors": lambda: _errors(args.parsed, args.results),
+        "leakage": lambda: _leakage(args.parsed, args.out / "leakage.json", args.rounds),
         "lstm": lambda: _lstm(args.parsed, args.out / "lstm.json", args.models, args.rounds, args.epochs),
     }
     if args.command in commands:
@@ -534,4 +545,54 @@ def _errors(parsed: Path, folder: Path) -> int:
         print(f"  {name:<14}{row['missed']:>7,}{row['no_copies']:>11,}{row['three_copies']:>10,}{twin:>13,}")
     print(f"Missed by all of {', '.join(errors.MODELS)}: {found['missed_by_all_models']:,}")
     print(f"Saved to {folder / 'errors.json'}")
+    return OK
+
+
+def _leakage(parsed: Path, out: Path, rounds: int) -> int:
+    started = time.perf_counter()
+    try:
+        blocks, times = dataset.load(parsed), dataset.times(parsed)
+    except FileNotFoundError as e:
+        print(f"logad: {e.filename or e} is missing; run logad data and logad parse first", file=sys.stderr)
+        return USAGE
+    except dataset.DatasetError as e:
+        print(f"logad: {e}", file=sys.stderr)
+        return USAGE
+    try:
+        found = leakage.run(blocks, times, rounds)
+    except (
+        dataset.DatasetError,
+        split.SplitError,
+        evaluate.MetricError,
+        baselines.ModelError,
+        pca.ModelError,
+        ngram.ModelError,
+    ) as e:
+        print(f"logad: {e}", file=sys.stderr)
+        return USAGE
+    settings = {
+        "budgets_per_1000": list(results.BUDGETS),
+        "random_split_seed": split.SEED,
+        "ngram_n": leakage.N,
+        "pca": {"variance": pca.VARIANCE, "alpha": pca.ALPHA},
+        "bootstrap": {"rounds": rounds, "seed": evaluate.SEED},
+    }
+    try:
+        results.write(found, out, settings)
+    except OSError as e:
+        print(f"logad: can't write {out}: {e.strerror or e}", file=sys.stderr)
+        return USAGE
+    width = max(len(name) for setup in found.values() for name in setup["detectors"]) + 2
+    print("Test PR-AUC")
+    print(f"  {'detector':<{width}}{'time':>8}{'random':>8}{'cut':>8}")
+    for name in found[leakage.SETUPS[0]]["detectors"]:
+        row = "".join(f"{found[setup]['detectors'][name]['test']['pr_auc']:>8.3f}" for setup in leakage.SETUPS)
+        print(f"  {name:<{width}}{row}")
+    for setup, row in found.items():
+        used = row["trained_on"]
+        print(
+            f"{setup}: trained on {used['blocks']:,} blocks, {used['events']:,} events "
+            f"({used['still_running']:,} cut off); test failing share {row['test_failing_share']:.2%}"
+        )
+    print(f"Saved to {out} ({time.perf_counter() - started:.0f} s)")
     return OK
