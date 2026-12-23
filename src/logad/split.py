@@ -6,6 +6,9 @@ second stay on one side of a cut, so every validation block starts strictly afte
 every test block strictly after every validation block.
 
 The random split shuffles blocks before cutting. It exists only to measure how much that flatters scores.
+
+Splitting by first line still lets a training block run on into the validation period. `cut_off` keeps only
+each block's events from before a moment, which is what a model trained at that moment could have seen.
 """
 
 import math
@@ -14,6 +17,8 @@ from dataclasses import dataclass
 
 import numpy as np
 import numpy.typing as npt
+
+from logad.dataset import Blocks, Times
 
 FRACTIONS = (0.6, 0.2, 0.2)
 SEED = 20081109  # the log's first day; any fixed number would do
@@ -56,6 +61,27 @@ def by_random(n: int, fractions: Sequence[float] = FRACTIONS, seed: int = SEED) 
     order = np.random.default_rng(seed).permutation(n)
     train, valid, test = (np.sort(part) for part in np.split(order, cuts))
     return Split(train, valid, test)
+
+
+def cut_off(blocks: Blocks, times: Times, cut: int) -> tuple[Blocks, npt.NDArray[np.bool_]]:
+    """Each block's events before the cut (ms), and which blocks had already ended by then.
+
+    A block keeps its events up to its first one at or after the cut, so an out-of-order time can't leave a
+    gap in the middle of a sequence."""
+    if len(times) != len(blocks.ids):
+        raise SplitError(f"{len(times)} event times for {len(blocks.ids)} events")
+    if not len(blocks):
+        return blocks, np.zeros(0, dtype=np.bool_)
+    ends = blocks.starts[1:]
+    # Positions of late events, with one past the end so every block finds one.
+    late = np.append(np.flatnonzero(np.asarray(times) >= cut), len(blocks.ids))
+    first_late = np.minimum(late[np.searchsorted(late, blocks.starts[:-1])], ends)
+    lengths = first_late - blocks.starts[:-1]
+    if (lengths == 0).any():
+        raise SplitError(f"{int((lengths == 0).sum())} blocks start after the cut")
+    keep = np.arange(len(blocks.ids)) < np.repeat(first_late, ends - blocks.starts[:-1])
+    starts = np.concatenate([[0], np.cumsum(lengths)]).astype(np.int64)
+    return Blocks(blocks.ids[keep], starts), first_late == ends
 
 
 def describe(split: Split, first: npt.NDArray[np.datetime64], label: npt.NDArray[np.bool_]) -> str:
