@@ -1,0 +1,109 @@
+import math
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from logad.dataset import Blocks
+from logad.models.ngram import ALPHA, END, START, ModelError, NGram
+from logad.store import StoreError
+
+# Normal blocks: allocate (1), receive (2) three times, then delete (5).
+NORMAL = Blocks.from_lists([[1, 2, 2, 2, 5]] * 8 + [[1, 2, 2, 2, 5, 5]] * 2)
+
+
+def test_counts_by_hand() -> None:
+    model = NGram.fit(NORMAL, n=2)
+    assert model.counts[(START,)] == {1: 10}
+    assert model.counts[(2,)] == {2: 20, 5: 10}
+    assert model.counts[(5,)] == {END: 10, 5: 2}
+    assert model.events == 4  # 1, 2, 5 and the end marker
+
+
+def test_a_normal_block_ranks_inside_the_top_two() -> None:
+    rank, _ = NGram.fit(NORMAL, n=2).score(Blocks.from_lists([[1, 2, 2, 2, 5]]))
+    assert rank.tolist() == [2.0]  # after a 2, another 2 is first and 5 second
+
+
+def test_a_block_that_stops_early_is_caught_by_the_end_marker() -> None:
+    model = NGram.fit(NORMAL, n=3)
+    rank, surprise = model.score(Blocks.from_lists([[1, 2, 2, 2, 5], [1]]))
+    # After (START, 1) the only continuation ever seen is 2, so the end marker ranks last.
+    assert rank[1] == model.events + 1
+    assert surprise[1] > surprise[0]
+
+
+def test_surprise_by_hand() -> None:
+    model = NGram.fit(NORMAL, n=1)  # no context: plain event frequencies
+    _, surprise = model.score(Blocks.from_lists([[1]]))
+    total = sum(model.counts[()].values())
+    expected = max(
+        -math.log((model.counts[()][1] + ALPHA) / (total + ALPHA * 5)),
+        -math.log((model.counts[()][END] + ALPHA) / (total + ALPHA * 5)),
+    )
+    assert surprise[0] == pytest.approx(expected)
+
+
+def test_an_unseen_event_ranks_last_and_scores_finite() -> None:
+    model = NGram.fit(NORMAL, n=2)
+    rank, surprise = model.score(Blocks.from_lists([[1, 9, 5]]))
+    assert rank[0] == model.events + 1
+    assert np.isfinite(surprise[0])
+
+
+def test_an_unseen_context_backs_off() -> None:
+    model = NGram.fit(NORMAL, n=3)
+    # (9, 2) was never seen; it backs off to (2,), after which 5 is a usual next event.
+    assert model._event((9, 2), 5)[0] == 2
+    # Down to the empty context: 2 (30), 5 (12), then 1 and the end marker tied at 10, the end marker's id first.
+    assert model._event((7, 8), 1)[0] == 4
+
+
+def test_shorter_equals_fitting_with_that_n() -> None:
+    rng = np.random.default_rng(0)
+    blocks = Blocks.from_lists([rng.integers(0, 6, rng.integers(1, 12)).tolist() for _ in range(300)])
+    big = NGram.fit(blocks, n=5)
+    probe = Blocks.from_lists([rng.integers(0, 7, 8).tolist() for _ in range(50)])
+    for n in (1, 2, 3, 4):
+        direct = NGram.fit(blocks, n=n)
+        assert big.shorter(n).counts == direct.counts
+        for a, b in zip(big.shorter(n).score(probe), direct.score(probe), strict=True):
+            assert np.array_equal(a, b)
+
+
+def test_ties_rank_by_event_id() -> None:
+    model = NGram.fit(Blocks.from_lists([[3], [4]]), n=2)
+    assert model._ranks[(START,)] == {3: 1, 4: 2}
+
+
+def test_save_and_load(tmp_path: Path) -> None:
+    model = NGram.fit(NORMAL, n=3)
+    digest = model.save(tmp_path / "ngram.npz")
+    loaded = NGram.load(tmp_path / "ngram.npz", digest)
+    assert loaded.n == 3
+    assert loaded.counts == model.counts
+    with pytest.raises(StoreError):
+        NGram.load(tmp_path / "ngram.npz", "f" * 64)
+
+
+def test_save_and_load_with_n_of_one(tmp_path: Path) -> None:
+    model = NGram.fit(NORMAL, n=1)
+    loaded = NGram.load(tmp_path / "u.npz", model.save(tmp_path / "u.npz"))
+    assert loaded.counts == model.counts
+
+
+@pytest.mark.parametrize("n", [0, -1])
+def test_n_must_be_positive(n: int) -> None:
+    with pytest.raises(ModelError, match="at least 1"):
+        NGram.fit(NORMAL, n=n)
+
+
+@pytest.mark.parametrize("n", [0, 4])
+def test_shorter_stays_in_range(n: int) -> None:
+    with pytest.raises(ModelError, match="between 1 and 3"):
+        NGram.fit(NORMAL, n=3).shorter(n)
+
+
+def test_no_training_blocks() -> None:
+    with pytest.raises(ModelError, match="no training events"):
+        NGram.fit(Blocks.from_lists([]), n=2)
