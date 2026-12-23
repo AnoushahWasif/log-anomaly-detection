@@ -401,3 +401,39 @@ def test_sequence_cannot_save_or_write(tmp_path: Path, capsys: pytest.CaptureFix
     assert "can't save a model" in capsys.readouterr().err
     assert main([*base, "--models", str(tmp_path / "m"), "--out", str(tmp_path / "taken")]) == 2
     assert "can't write" in capsys.readouterr().err
+
+
+def test_lstm_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from logad.models.lstm import LSTM  # noqa: PLC0415
+
+    write_parsed(tmp_path, failing_every=5)
+    out, models = tmp_path / "results", tmp_path / "models"
+    args = ["lstm", "--parsed", str(tmp_path), "--out", str(out), "--models", str(models), "--rounds", "5"]
+    assert main([*args, "--epochs", "2"]) == 0
+    assert "LSTM top-k" in capsys.readouterr().out
+    saved = json.loads((out / "lstm.json").read_text())
+    assert set(saved["results"]) == {"LSTM surprise", "LSTM top-k"}
+    assert saved["run"]["lstm"]["epochs"] == 2
+    entry = saved["run"]["models"]["LSTM"]
+    assert LSTM.load(Path(entry["file"]), entry["sha256"]).events == 2
+
+
+def test_lstm_before_parse(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["lstm", "--parsed", str(tmp_path)]) == 2
+    assert "run logad data and logad parse first" in capsys.readouterr().err
+
+
+def test_lstm_with_bad_epochs(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write_parsed(tmp_path, failing_every=5)
+    assert main(["lstm", "--parsed", str(tmp_path), "--epochs", "0", "--models", str(tmp_path / "m")]) == 2
+    assert "epochs must be at least 1" in capsys.readouterr().err
+
+
+def test_lstm_cannot_save_or_write(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write_parsed(tmp_path, failing_every=5)
+    (tmp_path / "taken").write_text("a file where the folder should go")
+    base = ["lstm", "--parsed", str(tmp_path), "--rounds", "2", "--epochs", "1"]
+    assert main([*base, "--models", str(tmp_path / "taken")]) == 2
+    assert "can't save the model" in capsys.readouterr().err
+    assert main([*base, "--models", str(tmp_path / "m"), "--out", str(tmp_path / "taken")]) == 2
+    assert "can't write" in capsys.readouterr().err
