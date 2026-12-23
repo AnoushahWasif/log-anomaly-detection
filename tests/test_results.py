@@ -121,3 +121,10 @@ def test_code_hash_follows_content_not_line_endings(tmp_path: Path) -> None:
 
 def test_run_details_carry_the_code_hash() -> None:
     assert results.run_details({})["code_sha256"] == results.code_hash()
+
+
+def test_table_widens_for_long_names() -> None:
+    found = results.summarize(PART, PART, budgets=(50,), rounds=5, label_free=1.0)
+    lines = results.table({"n-gram surprise (n=10)": found, "x": found}).splitlines()
+    assert lines[1].startswith("n-gram surprise (n=10)  ")
+    assert lines[2].index("0.") == lines[1].index("0.")
