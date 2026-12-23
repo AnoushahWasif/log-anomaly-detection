@@ -1,0 +1,257 @@
+{
+  "run": {
+    "created": "2026-12-23T22:51:33+00:00",
+    "logad": "0.1.0",
+    "commit": "dd1c8428458b58cbe89489ea3c8bc27a64a3963d",
+    "uncommitted_changes": false,
+    "code_sha256": "54f97136459a281ebca7b9f6b0c55f43bbea34222004594ed7ede65f52dc3f2c",
+    "data_sha256": "04f919f2185821f23f045dca611a7586429bdabc601bd7b43f30005f8e289b01",
+    "split": {
+      "by": "first-seen time",
+      "fractions": [
+        0.6,
+        0.2,
+        0.2
+      ]
+    },
+    "cut": "each detector's validation threshold"
+  },
+  "results": {
+    "failing": 1679,
+    "detectors": {
+      "grep rule": {
+        "missed": 861,
+        "no_copies": 463,
+        "three_copies": 398,
+        "other_copies": 0,
+        "normal_twin_by_counts": 0,
+        "normal_twin_by_sequence": 0
+      },
+      "rare template": {
+        "missed": 463,
+        "no_copies": 463,
+        "three_copies": 0,
+        "other_copies": 0,
+        "normal_twin_by_counts": 0,
+        "normal_twin_by_sequence": 0
+      },
+      "PCA tf-idf": {
+        "missed": 61,
+        "no_copies": 0,
+        "three_copies": 61,
+        "other_copies": 0,
+        "normal_twin_by_counts": 0,
+        "normal_twin_by_sequence": 0
+      },
+      "forest": {
+        "missed": 227,
+        "no_copies": 0,
+        "three_copies": 227,
+        "other_copies": 0,
+        "normal_twin_by_counts": 0,
+        "normal_twin_by_sequence": 0
+      },
+      "n-gram": {
+        "missed": 23,
+        "no_copies": 0,
+        "three_copies": 23,
+        "other_copies": 0,
+        "normal_twin_by_counts": 0,
+        "normal_twin_by_sequence": 0
+      },
+      "LSTM": {
+        "missed": 40,
+        "no_copies": 0,
+        "three_copies": 40,
+        "other_copies": 0,
+        "normal_twin_by_counts": 0,
+        "normal_twin_by_sequence": 0
+      },
+      "boosting": {
+        "missed": 5,
+        "no_copies": 0,
+        "three_copies": 5,
+        "other_copies": 0,
+        "normal_twin_by_counts": 0,
+        "normal_twin_by_sequence": 0
+      }
+    },
+    "overlap": {
+      "grep rule": {
+        "rare template": 463,
+        "PCA tf-idf": 61,
+        "forest": 227,
+        "n-gram": 13,
+        "LSTM": 39,
+        "boosting": 5
+      },
+      "rare template": {
+        "grep rule": 463,
+        "PCA tf-idf": 0,
+        "forest": 0,
+        "n-gram": 0,
+        "LSTM": 0,
+        "boosting": 0
+      },
+      "PCA tf-idf": {
+        "grep rule": 61,
+        "rare template": 0,
+        "forest": 0,
+        "n-gram": 7,
+        "LSTM": 37,
+        "boosting": 0
+      },
+      "forest": {
+        "grep rule": 227,
+        "rare template": 0,
+        "PCA tf-idf": 0,
+        "n-gram": 3,
+        "LSTM": 0,
+        "boosting": 0
+      },
+      "n-gram": {
+        "grep rule": 13,
+        "rare template": 0,
+        "PCA tf-idf": 7,
+        "forest": 3,
+        "LSTM": 8,
+        "boosting": 1
+      },
+      "LSTM": {
+        "grep rule": 39,
+        "rare template": 0,
+        "PCA tf-idf": 37,
+        "forest": 0,
+        "n-gram": 8,
+        "boosting": 2
+      },
+      "boosting": {
+        "grep rule": 5,
+        "rare template": 0,
+        "PCA tf-idf": 0,
+        "forest": 0,
+        "n-gram": 1,
+        "LSTM": 2
+      }
+    },
+    "missed_by_all_models": 0,
+    "signatures": {
+      "n-gram": [
+        {
+          "templates": [
+            "Receiving block <BLK> src: /<IP> dest: /<IP>",
+            "BLOCK* NameSystem.allocateBlock: <*> <BLK>",
+            "PacketResponder <NUM> for block <BLK> <*>",
+            "Received block <BLK> of size <NUM> from /<IP>",
+            "BLOCK* NameSystem.addStoredBlock: blockMap updated: <IP> is added to <BLK> size <NUM>",
+            "Received block <BLK> src: /<IP> dest: /<IP> of size <NUM>",
+            "<IP>:Transmitted block <BLK> to /<IP>",
+            "BLOCK* ask <IP> to replicate <BLK> to datanode(s) <IP>",
+            "<IP> Starting thread to transfer block <BLK> to <IP>",
+            "Deleting block <BLK> file <*>",
+            "BLOCK* NameSystem.delete: <BLK> is added to invalidSet of <IP>",
+            "Unexpected error trying to delete block <BLK>. BlockInfo not found in volumeMap."
+          ],
+          "blocks": 7,
+          "normal_training": 0
+        },
+        {
+          "templates": [
+            "Receiving block <BLK> src: /<IP> dest: /<IP>",
+            "BLOCK* NameSystem.allocateBlock: <*> <BLK>",
+            "PacketResponder <NUM> for block <BLK> <*>",
+            "Received block <BLK> of size <NUM> from /<IP>",
+            "BLOCK* NameSystem.addStoredBlock: blockMap updated: <IP> is added to <BLK> size <NUM>",
+            "Received block <BLK> src: /<IP> dest: /<IP> of size <NUM>",
+            "<IP>:Transmitted block <BLK> to /<IP>",
+            "BLOCK* ask <IP> to replicate <BLK> to datanode(s) <IP>",
+            "<IP> Starting thread to transfer block <BLK> to <IP>",
+            "Deleting block <BLK> file <*>",
+            "BLOCK* NameSystem.delete: <BLK> is added to invalidSet of <IP>"
+          ],
+          "blocks": 4,
+          "normal_training": 1
+        },
+        {
+          "templates": [
+            "Receiving block <BLK> src: /<IP> dest: /<IP>",
+            "BLOCK* NameSystem.allocateBlock: <*> <BLK>",
+            "PacketResponder <NUM> for block <BLK> <*>",
+            "Received block <BLK> of size <NUM> from /<IP>",
+            "BLOCK* NameSystem.addStoredBlock: blockMap updated: <IP> is added to <BLK> size <NUM>",
+            "Received block <BLK> src: /<IP> dest: /<IP> of size <NUM>",
+            "<IP>:Transmitted block <BLK> to /<IP>",
+            "BLOCK* ask <IP> to replicate <BLK> to datanode(s) <IP>",
+            "<IP> Starting thread to transfer block <BLK> to <IP>",
+            "Deleting block <BLK> file <*>"
+          ],
+          "blocks": 4,
+          "normal_training": 713
+        },
+        {
+          "templates": [
+            "Receiving block <BLK> src: /<IP> dest: /<IP>",
+            "BLOCK* NameSystem.allocateBlock: <*> <BLK>",
+            "PacketResponder <NUM> for block <BLK> <*>",
+            "Received block <BLK> of size <NUM> from /<IP>",
+            "BLOCK* NameSystem.addStoredBlock: blockMap updated: <IP> is added to <BLK> size <NUM>",
+            "Deleting block <BLK> file <*>",
+            "BLOCK* NameSystem.delete: <BLK> is added to invalidSet of <IP>",
+            "Unexpected error trying to delete block <BLK>. BlockInfo not found in volumeMap."
+          ],
+          "blocks": 2,
+          "normal_training": 0
+        },
+        {
+          "templates": [
+            "Receiving block <BLK> src: /<IP> dest: /<IP>",
+            "BLOCK* NameSystem.allocateBlock: <*> <BLK>",
+            "PacketResponder <NUM> for block <BLK> <*>",
+            "Received block <BLK> of size <NUM> from /<IP>",
+            "BLOCK* NameSystem.addStoredBlock: blockMap updated: <IP> is added to <BLK> size <NUM>",
+            "Deleting block <BLK> file <*>",
+            "BLOCK* NameSystem.addStoredBlock: Redundant addStoredBlock request received for <BLK> on <IP> size <NUM>",
+            "BLOCK* NameSystem.delete: <BLK> is added to invalidSet of <IP>"
+          ],
+          "blocks": 2,
+          "normal_training": 0
+        }
+      ],
+      "PCA tf-idf": [
+        {
+          "templates": [
+            "Receiving block <BLK> src: /<IP> dest: /<IP>",
+            "BLOCK* NameSystem.allocateBlock: <*> <BLK>",
+            "PacketResponder <NUM> for block <BLK> <*>",
+            "Received block <BLK> of size <NUM> from /<IP>",
+            "BLOCK* NameSystem.addStoredBlock: blockMap updated: <IP> is added to <BLK> size <NUM>",
+            "Received block <BLK> src: /<IP> dest: /<IP> of size <NUM>",
+            "<IP>:Transmitted block <BLK> to /<IP>",
+            "BLOCK* ask <IP> to replicate <BLK> to datanode(s) <IP>",
+            "<IP> Starting thread to transfer block <BLK> to <IP>",
+            "Deleting block <BLK> file <*>",
+            "BLOCK* NameSystem.delete: <BLK> is added to invalidSet of <IP>"
+          ],
+          "blocks": 58,
+          "normal_training": 1
+        },
+        {
+          "templates": [
+            "Receiving block <BLK> src: /<IP> dest: /<IP>",
+            "BLOCK* NameSystem.allocateBlock: <*> <BLK>",
+            "PacketResponder <NUM> for block <BLK> <*>",
+            "Received block <BLK> of size <NUM> from /<IP>",
+            "BLOCK* NameSystem.addStoredBlock: blockMap updated: <IP> is added to <BLK> size <NUM>",
+            "Received block <BLK> src: /<IP> dest: /<IP> of size <NUM>",
+            "<IP>:Transmitted block <BLK> to /<IP>",
+            "BLOCK* ask <IP> to replicate <BLK> to datanode(s) <IP>",
+            "<IP> Starting thread to transfer block <BLK> to <IP>",
+            "Deleting block <BLK> file <*>"
+          ],
+          "blocks": 3,
+          "normal_training": 713
+        }
+      ]
+    }
+  }
+}

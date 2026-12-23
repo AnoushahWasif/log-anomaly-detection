@@ -83,3 +83,25 @@ DeepLog's model: the previous 10 events go through an embedding (16), two LSTM l
 - **The deep model doesn't earn its cost here.** On the same split and the same normal blocks, counting next events beats the LSTM: 0.968 against 0.912 PR-AUC, with intervals that don't overlap, and the n-gram fits every n up to 10 in about a minute and a half, with nothing to tune but n. With 33,661 distinct windows in all, there's little a network can generalise that a lookup table can't simply remember.
 - **DeepLog's k = 9 doesn't carry over.** The n-gram ranks an event only among the continuations it has seen; the LSTM ranks it among every event. A failure step that the n-gram puts last can still sit in the LSTM's top 9, so the same rule catches 61.8% of failures instead of 99.8%.
 - **It repeats exactly.** A second training run on the same machine saved weights with the same SHA-256 and gave the same scores.
+
+## What the detectors miss (day 9)
+
+`logad errors` loads every saved model through the SHA-256 in its results file, scores the test part again and refuses to go on if a test PR-AUC differs from the recorded one. It then lists the failing test blocks each detector misses at its validation threshold, the same threshold as the "Validation threshold" columns above. Out of 1,679 failing test blocks:
+
+| Detector | Missed | No "Received" line | 3 "Received" lines | Normal twin |
+|---|---|---|---|---|
+| grep rule | 861 | 463 | 398 | 0 |
+| rare template | 463 | 463 | 0 | 0 |
+| PCA on TF-IDF | 61 | 0 | 61 | 0 |
+| isolation forest | 227 | 0 | 227 | 0 |
+| n-gram, n = 8 | 23 | 0 | 23 | 0 |
+| LSTM | 40 | 0 | 40 | 0 |
+| gradient boosting (labels) | 5 | 0 | 5 | 0 |
+
+A normal twin is a normal training block with exactly the same event counts, or exactly the same event sequence, as the missed block. A miss with a twin can't be fixed by any model on these features.
+
+- **No miss is hopeless.** None of the missed blocks has a normal twin, by counts or by order, so each one differs from every normal training block somewhere. Every model's misses could in principle be caught.
+- **The four label-free models together miss nothing.** No failing test block gets past PCA, the forest, the n-gram and the LSTM all at once. The only big overlap is PCA and the LSTM (37 shared misses); the n-gram shares 7 with PCA, 8 with the LSTM and 3 with the forest.
+- **PCA's misses are one kind of block.** 58 of its 61 have the same set of templates: the full write, a re-replication, a delete and "added to invalidSet". Only 1 normal training block has that set. Each line on its own is common, so the block lands close to normal in TF-IDF space.
+- **The n-gram's misses are small groups.** 7 contain "Unexpected error trying to delete block", a set no normal training block has; 4 have the set PCA misses; 4 have a set shared by 713 normal training blocks (written, replicated, deleted), so the difference is in the order or the counts.
+- **Copy count settles the baselines' gap.** Every miss by a learned model has 3 "Received" lines. The 463 the rare-template baseline misses have none, and no learned model misses those.
