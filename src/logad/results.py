@@ -89,12 +89,15 @@ def _recall_at(budget: int) -> Callable[[Scores, Labels], float]:
 def table(results: dict[str, dict[str, Any]]) -> str:
     """One line per detector, test part only."""
     budgets = next(iter(results.values()))["test"]["at_budget"] if results else {}
-    head = f"{'detector':<16}{'PR-AUC (95% interval)':<26}" + "".join(f"{'recall @' + b + '/1k':>17}" for b in budgets)
+    wide = max([16, *(len(name) + 2 for name in results)])
+    head = f"{'detector':<{wide}}{'PR-AUC (95% interval)':<26}" + "".join(
+        f"{'recall @' + b + '/1k':>17}" for b in budgets
+    )
     rows = [head + f"{'F1 @ valid thr.':>17}{'alerts':>9}"]
     for name, result in results.items():
         test = result["test"]
         low, high = test["pr_auc_95"]
-        line = f"{name:<16}{test['pr_auc']:.3f} ({low:.3f}-{high:.3f})      "
+        line = f"{name:<{wide}}{test['pr_auc']:.3f} ({low:.3f}-{high:.3f})      "
         for row in test["at_budget"].values():
             line += f"{row['recall']:>9.1%} p {row['precision']:>5.1%}"
         line += f"{test['at_threshold']['f1']:>17.3f}{test['at_threshold']['alerts']:>9,}"
@@ -103,7 +106,7 @@ def table(results: dict[str, dict[str, Any]]) -> str:
     if free:
         rows.append("\nWith the threshold each detector set without labels:")
         rows.extend(
-            f"{name:<16}{p['alerts']:>9,} alerts  recall {p['recall']:.1%}  precision {p['precision']:.1%}"
+            f"{name:<{wide}}{p['alerts']:>9,} alerts  recall {p['recall']:.1%}  precision {p['precision']:.1%}"
             for name, p in free.items()
         )
     return "\n".join(rows) + "\n"

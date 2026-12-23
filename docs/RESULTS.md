@@ -52,3 +52,20 @@ Trained on the training part's labels, on count vectors: logistic regression (st
 - **The strongest single signal is a count.** HDFS writes each block to 3 machines, and a finished copy logs "Received block ... of size" once. Every one of the 113,328 normal test blocks logs it exactly 3 times. Failing blocks log it 3 times (645) or not at all (1,034). A one-rule decision tree, "two or fewer", flags 61.6% of test failures with no false alarms.
 - **That explains the baseline's blind spot.** All 463 failures the rarest-template baseline misses at 20 per 1,000 have no "Received" line: the write failed before any copy was made, so the block is made only of common lines. Counting how often a template appears catches them; asking which templates appear can't.
 - **PCA misses a different kind.** All 63 failing test blocks below PCA's label-free threshold have the full 3 receives, so their problem comes later in the block's life. Day 9 looks at what they have in common.
+
+## n-gram next-event model (day 7)
+
+The counting version of DeepLog. It is trained on the 333,879 normal training blocks only, and counts which event follows each run of n-1 events. A start marker pads the front, and an end marker counts as the event after the last line, so a block that stops early is a surprise too. A block's score is its most surprising step, -log P(next event | context), with add-0.1 smoothing. DeepLog's rule, "flag a block if any event falls outside the top k predictions", is scored as well.
+
+n is chosen on validation by PR-AUC, from one fit at n = 10: 0.872 at n = 1 (no order at all), 0.936-0.942 at n = 2 to 4, then rising to **0.989 at n = 8**, and 0.988 and 0.985 at 9 and 10.
+
+| Detector | PR-AUC | Recall @ 10/1k | Recall @ 20/1k | Validation threshold | Label-free threshold |
+|---|---|---|---|---|---|
+| PCA on TF-IDF (day 5) | 0.957 (0.946-0.968) | 68.2% | 96.4% | 1,623 alerts, recall 96.4%, precision 99.7% | 1,621 alerts, recall 96.2%, precision 99.7% |
+| n-gram surprise, n = 8 | 0.968 (0.960-0.974) | 67.0% (63.9-69.7) | 99.3% (98.9-99.7) | 2,103 alerts, recall 98.6%, precision 78.7% | |
+| n-gram top-k, n = 8 | 0.758 (0.740-0.777) | 52.0% (49.9-54.1) | 99.9% (99.6-100) | 2,209 alerts, recall 99.8%, precision 75.9% | k = 9: 2,219 alerts, recall 99.8%, precision 75.5% |
+
+- **Order adds recall, not precision.** The n-gram catches 99.3% of failures at 20 alerts per 1,000 against PCA's 96.4%, and its PR-AUC is a little higher, though the two intervals overlap.
+- **Its threshold doesn't carry over as well.** On validation the chosen threshold gives 97.8% precision; on test the same threshold raises 2,103 alerts at 78.7%. PCA's threshold kept 99.7%.
+- **The false alarms are new normal orders.** 533 normal test blocks (0.47%) contain a step that never followed its context in any normal training block, against 117 on validation. The most common is a block that ends right after "addStoredBlock" (210 blocks). They are spread evenly across the test hours (0.2-0.6% of normal blocks in each band), so it isn't the log being cut off at its end. A model that knows order also flags orders it hasn't seen.
+- **The top-k rule throws away too much.** A rank can only take 21 values, so many blocks tie, and PR-AUC drops to 0.758. As an alarm rule (k = 9, no labels) it still catches 99.8% of test failures, at 75.5% precision.

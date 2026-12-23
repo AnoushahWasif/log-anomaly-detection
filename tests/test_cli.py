@@ -363,3 +363,41 @@ def test_supervised_cannot_save_or_write(tmp_path: Path, capsys: pytest.CaptureF
     assert "can't save a model" in capsys.readouterr().err
     assert main([*base, "--models", str(tmp_path / "m"), "--out", str(tmp_path / "taken")]) == 2
     assert "can't write" in capsys.readouterr().err
+
+
+def test_sequence_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from logad.models.ngram import NGram  # noqa: PLC0415
+
+    write_parsed(tmp_path, failing_every=5)
+    out, models = tmp_path / "results", tmp_path / "models"
+    args = ["sequence", "--parsed", str(tmp_path), "--out", str(out), "--models", str(models), "--rounds", "5"]
+    assert main([*args, "--max-n", "3"]) == 0
+    printed = capsys.readouterr().out
+    assert "Validation PR-AUC by n: 1: 1.000, 2: 1.000, 3: 1.000; chose n = 1" in printed
+    saved = json.loads((out / "sequence.json").read_text())
+    assert set(saved["results"]) == {"n-gram surprise (n=1)", "n-gram top-k (n=1)"}
+    assert saved["results"]["n-gram top-k (n=1)"]["label_free_threshold"] == 10
+    assert saved["run"]["trained_on"] == "480 normal training blocks"
+    entry = saved["run"]["models"]["n-gram"]
+    assert NGram.load(Path(entry["file"]), entry["sha256"]).n == 1
+
+
+def test_sequence_before_parse(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["sequence", "--parsed", str(tmp_path)]) == 2
+    assert "run logad data and logad parse first" in capsys.readouterr().err
+
+
+def test_sequence_with_a_bad_max_n(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write_parsed(tmp_path, failing_every=5)
+    assert main(["sequence", "--parsed", str(tmp_path), "--max-n", "0", "--models", str(tmp_path / "m")]) == 2
+    assert "at least 1" in capsys.readouterr().err
+
+
+def test_sequence_cannot_save_or_write(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write_parsed(tmp_path, failing_every=5)
+    (tmp_path / "taken").write_text("a file where the folder should go")
+    base = ["sequence", "--parsed", str(tmp_path), "--rounds", "2", "--max-n", "2"]
+    assert main([*base, "--models", str(tmp_path / "taken")]) == 2
+    assert "can't save a model" in capsys.readouterr().err
+    assert main([*base, "--models", str(tmp_path / "m"), "--out", str(tmp_path / "taken")]) == 2
+    assert "can't write" in capsys.readouterr().err
