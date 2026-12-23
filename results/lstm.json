@@ -1,0 +1,229 @@
+{
+  "run": {
+    "created": "2026-12-23T21:32:50+00:00",
+    "logad": "0.1.0",
+    "commit": "15552a395823d819288b18cc7c087d7c0ed6a4c3",
+    "uncommitted_changes": false,
+    "code_sha256": "b13502a43566bd1db04b73bf59cbd39f6c8ef8aa78524cfc258f2e1dd04a840e",
+    "data_sha256": "04f919f2185821f23f045dca611a7586429bdabc601bd7b43f30005f8e289b01",
+    "split": {
+      "by": "first-seen time",
+      "fractions": [
+        0.6,
+        0.2,
+        0.2
+      ]
+    },
+    "budgets_per_1000": [
+      5,
+      10,
+      20
+    ],
+    "lstm": {
+      "window": 10,
+      "embed": 16,
+      "hidden": 64,
+      "layers": 2,
+      "epochs": 30,
+      "batch": 512,
+      "learning_rate": 0.003,
+      "seed": 20081109,
+      "label_free_k": 9,
+      "training_seconds": 164
+    },
+    "trained_on": "333,879 normal training blocks",
+    "models": {
+      "LSTM": {
+        "file": "models/lstm.npz",
+        "sha256": "3c74f63b4421f72e021dfc296fdf09171a2990437702ff209fa178c9e42d1f5a"
+      }
+    },
+    "bootstrap": {
+      "rounds": 1000,
+      "seed": 20081111
+    }
+  },
+  "results": {
+    "LSTM surprise": {
+      "threshold": 7.711239814758301,
+      "valid": {
+        "blocks": 115017,
+        "failing": 4001,
+        "pr_auc": 0.956886870527104,
+        "at_budget": {
+          "5": {
+            "alerts": 575,
+            "caught": 575.0,
+            "recall": 0.14371407148212947,
+            "precision": 1.0
+          },
+          "10": {
+            "alerts": 1150,
+            "caught": 1077.906976744186,
+            "recall": 0.269409391838087,
+            "precision": 0.9373104145601618
+          },
+          "20": {
+            "alerts": 2300,
+            "caught": 2210.0,
+            "recall": 0.5523619095226193,
+            "precision": 0.9608695652173913
+          }
+        },
+        "at_threshold": {
+          "alerts": 3796,
+          "caught": 3605.0,
+          "recall": 0.9010247438140465,
+          "precision": 0.9496838777660696,
+          "f1": 0.9247146338335257
+        }
+      },
+      "test": {
+        "blocks": 115007,
+        "failing": 1679,
+        "pr_auc": 0.9120999366701014,
+        "pr_auc_95": [
+          0.9022397687992212,
+          0.9217370758169752
+        ],
+        "at_budget": {
+          "5": {
+            "alerts": 575,
+            "caught": 575.0,
+            "recall": 0.3424657534246575,
+            "precision": 1.0,
+            "recall_95": [
+              0.32651439049245184,
+              0.3589319467935536
+            ]
+          },
+          "10": {
+            "alerts": 1150,
+            "caught": 1006.4615384615385,
+            "recall": 0.5994410592385577,
+            "precision": 0.8751839464882943,
+            "recall_95": [
+              0.5783179787216224,
+              0.6194132308892646
+            ]
+          },
+          "20": {
+            "alerts": 2300,
+            "caught": 1640.0,
+            "recall": 0.9767718880285885,
+            "precision": 0.7130434782608696,
+            "recall_95": [
+              0.9699467383069136,
+              0.9840056030507479
+            ]
+          }
+        },
+        "at_threshold": {
+          "alerts": 2047,
+          "caught": 1639.0,
+          "recall": 0.9761762954139369,
+          "precision": 0.8006839276990718,
+          "f1": 0.8797638217928073
+        }
+      }
+    },
+    "LSTM top-k": {
+      "threshold": 7.0,
+      "valid": {
+        "blocks": 115017,
+        "failing": 4001,
+        "pr_auc": 0.7364892702499961,
+        "at_budget": {
+          "5": {
+            "alerts": 575,
+            "caught": 575.0,
+            "recall": 0.14371407148212947,
+            "precision": 1.0
+          },
+          "10": {
+            "alerts": 1150,
+            "caught": 1075.93006993007,
+            "recall": 0.2689152886603524,
+            "precision": 0.9355913651565826
+          },
+          "20": {
+            "alerts": 2300,
+            "caught": 1886.8798122065728,
+            "recall": 0.47160205253850856,
+            "precision": 0.820382527046336
+          }
+        },
+        "at_threshold": {
+          "alerts": 3199,
+          "caught": 2623.0,
+          "recall": 0.6555861034741315,
+          "precision": 0.8199437324163801,
+          "f1": 0.7286111111111111
+        },
+        "at_label_free_threshold": {
+          "alerts": 2653,
+          "caught": 2101.0,
+          "recall": 0.52511872031992,
+          "precision": 0.7919336600075386,
+          "f1": 0.6314998497144575
+        }
+      },
+      "test": {
+        "blocks": 115007,
+        "failing": 1679,
+        "pr_auc": 0.7908120030780995,
+        "pr_auc_95": [
+          0.7744081306829066,
+          0.8073917401971276
+        ],
+        "at_budget": {
+          "5": {
+            "alerts": 575,
+            "caught": 575.0,
+            "recall": 0.3424657534246575,
+            "precision": 1.0,
+            "recall_95": [
+              0.32651439049245184,
+              0.3589319467935536
+            ]
+          },
+          "10": {
+            "alerts": 1150,
+            "caught": 970.1851851851852,
+            "recall": 0.5778351311406702,
+            "precision": 0.8436392914653784,
+            "recall_95": [
+              0.5588381789617329,
+              0.6005136990652035
+            ]
+          },
+          "20": {
+            "alerts": 2300,
+            "caught": 1507.0,
+            "recall": 0.8975580702799285,
+            "precision": 0.6552173913043479,
+            "recall_95": [
+              0.8683038836088616,
+              0.9112510727687267
+            ]
+          }
+        },
+        "at_threshold": {
+          "alerts": 2300,
+          "caught": 1507.0,
+          "recall": 0.8975580702799285,
+          "precision": 0.6552173913043479,
+          "f1": 0.7574767529530033
+        },
+        "at_label_free_threshold": {
+          "alerts": 1773,
+          "caught": 1037.0,
+          "recall": 0.6176295413936868,
+          "precision": 0.5848843767625493,
+          "f1": 0.600811123986095
+        }
+      },
+      "label_free_threshold": 10
+    }
+  }
+}
