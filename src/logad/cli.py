@@ -11,7 +11,7 @@ import pyarrow.parquet as pq
 
 from logad import check, data, dataset, evaluate, explore, parse, results, split, store
 from logad.features import Vocabulary
-from logad.models import baselines, iforest, ngram, pca, supervised
+from logad.models import baselines, iforest, lstm, ngram, pca, supervised
 
 OK, USAGE = 0, 2
 PARSED = Path("data/parsed")
@@ -105,6 +105,20 @@ def parser() -> argparse.ArgumentParser:
         default=MAX_N,
         help=f"longest n to try; each n up to it is compared on validation (default {MAX_N})",
     )
+    deep = commands.add_parser("lstm", help="train the LSTM next-event model on normal training blocks (CPU, minutes)")
+    deep.add_argument(
+        "--parsed", type=Path, default=PARSED, metavar="DIR", help=f"logad parse output (default {PARSED})"
+    )
+    deep.add_argument(
+        "--out", type=Path, default=RESULTS, metavar="DIR", help=f"where to write lstm.json (default {RESULTS})"
+    )
+    deep.add_argument(
+        "--models", type=Path, default=MODELS, metavar="DIR", help=f"where to save the weights (default {MODELS})"
+    )
+    deep.add_argument(
+        "--rounds", type=int, default=evaluate.ROUNDS, help=f"bootstrap rounds (default {evaluate.ROUNDS})"
+    )
+    deep.add_argument("--epochs", type=int, default=lstm.EPOCHS, help=f"training epochs (default {lstm.EPOCHS})")
     return root
 
 
@@ -120,6 +134,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "unsupervised": lambda: _unsupervised(args.parsed, args.out / "unsupervised.json", args.models, args.rounds),
         "supervised": lambda: _supervised(args.parsed, args.out / "supervised.json", args.models, args.rounds),
         "sequence": lambda: _sequence(args.parsed, args.out / "sequence.json", args.models, args.rounds, args.max_n),
+        "lstm": lambda: _lstm(args.parsed, args.out / "lstm.json", args.models, args.rounds, args.epochs),
     }
     if args.command in commands:
         return commands[args.command]()
@@ -422,4 +437,63 @@ def _sequence(parsed: Path, out: Path, models: Path, rounds: int, max_n: int) ->
     print("Validation PR-AUC by n: " + ", ".join(f"{n}: {ap:.3f}" for n, ap in by_n.items()) + f"; chose n = {best}\n")
     print(results.table(found))
     print(f"Saved to {out}, model in {path} ({time.perf_counter() - started:.0f} s)")
+    return OK
+
+
+def _lstm(parsed: Path, out: Path, models: Path, rounds: int, epochs: int) -> int:
+    started = time.perf_counter()
+    try:
+        blocks = dataset.load(parsed)
+    except FileNotFoundError as e:
+        print(f"logad: {e.filename} is missing; run logad data and logad parse first", file=sys.stderr)
+        return USAGE
+    try:
+        parts = split.by_time(blocks.first)
+        normal, _ = blocks.part(parts.train[~blocks.label[parts.train]])
+        valid, test = blocks.part(parts.valid), blocks.part(parts.test)
+        trained = time.perf_counter()
+        model = lstm.LSTM.fit(normal, epochs=epochs)
+        training = time.perf_counter() - trained
+        path = models / "lstm.npz"
+        digest = model.save(path)
+        (valid_rank, valid_surprise), (test_rank, test_surprise) = model.score(valid[0]), model.score(test[0])
+        found = {
+            "LSTM surprise": results.summarize((valid_surprise, valid[1]), (test_surprise, test[1]), rounds=rounds),
+            "LSTM top-k": results.summarize(
+                (valid_rank, valid[1]), (test_rank, test[1]), rounds=rounds, label_free=ngram.K + 1
+            ),
+        }
+    except (split.SplitError, evaluate.MetricError, dataset.DatasetError, lstm.ModelError) as e:
+        print(f"logad: {e}", file=sys.stderr)
+        return USAGE
+    except (OSError, store.StoreError) as e:
+        print(f"logad: can't save the model under {models}: {e}", file=sys.stderr)
+        return USAGE
+    settings = {
+        "budgets_per_1000": list(results.BUDGETS),
+        "lstm": {
+            "window": lstm.WINDOW,
+            "embed": lstm.EMBED,
+            "hidden": lstm.HIDDEN,
+            "layers": lstm.LAYERS,
+            "epochs": epochs,
+            "batch": lstm.BATCH,
+            "learning_rate": lstm.RATE,
+            "seed": lstm.SEED,
+            "label_free_k": ngram.K,
+            "training_seconds": round(training),
+        },
+        "trained_on": f"{len(normal):,} normal training blocks",
+        "models": {"LSTM": {"file": path.as_posix(), "sha256": digest}},
+        "bootstrap": {"rounds": rounds, "seed": evaluate.SEED},
+    }
+    try:
+        results.write(found, out, settings)
+    except OSError as e:
+        print(f"logad: can't write {out}: {e.strerror or e}", file=sys.stderr)
+        return USAGE
+    print(results.table(found))
+    print(
+        f"Saved to {out}, weights in {path} (trained in {training:.0f} s, {time.perf_counter() - started:.0f} s in all)"
+    )
     return OK

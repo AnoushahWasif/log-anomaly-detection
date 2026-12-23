@@ -69,3 +69,17 @@ n is chosen on validation by PR-AUC, from one fit at n = 10: 0.872 at n = 1 (no 
 - **Its threshold doesn't carry over as well.** On validation the chosen threshold gives 97.8% precision; on test the same threshold raises 2,103 alerts at 78.7%. PCA's threshold kept 99.7%.
 - **The false alarms are new normal orders.** 533 normal test blocks (0.47%) contain a step that never followed its context in any normal training block, against 117 on validation. The most common is a block that ends right after "addStoredBlock" (210 blocks). They are spread evenly across the test hours (0.2-0.6% of normal blocks in each band), so it isn't the log being cut off at its end. A model that knows order also flags orders it hasn't seen.
 - **The top-k rule throws away too much.** A rank can only take 21 values, so many blocks tie, and PR-AUC drops to 0.758. As an alarm rule (k = 9, no labels) it still catches 99.8% of test failures, at 75.5% precision.
+
+## LSTM next-event model (day 8)
+
+DeepLog's model: the previous 10 events go through an embedding (16), two LSTM layers (64) and a softmax over the next event, end marker included. It's trained on the same 333,879 normal training blocks as the n-gram, for 30 epochs on a laptop CPU. Those blocks hold only 33,661 distinct (window, next event) pairs, so it trains on each pair once, weighted by its count, which gives the same loss as every position. Training took 164 s in the recorded run (267 s in an earlier run with other work on the machine). Its settings are DeepLog's and weren't tuned; the n-gram's n was chosen on validation.
+
+| Detector | PR-AUC | Recall @ 10/1k | Recall @ 20/1k | Validation threshold | Label-free threshold |
+|---|---|---|---|---|---|
+| n-gram surprise, n = 8 (day 7) | 0.968 (0.960-0.974) | 67.0% | 99.3% | 2,103 alerts, recall 98.6%, precision 78.7% | |
+| LSTM surprise | 0.912 (0.902-0.922) | 59.9% (57.8-61.9) | 97.7% (97.0-98.4) | 2,047 alerts, recall 97.6%, precision 80.1% | |
+| LSTM top-k | 0.791 (0.774-0.807) | 57.8% (55.9-60.1) | 89.8% (86.8-91.1) | 2,300 alerts, recall 89.8%, precision 65.5% | k = 9: 1,773 alerts, recall 61.8%, precision 58.5% |
+
+- **The deep model doesn't earn its cost here.** On the same split and the same normal blocks, counting next events beats the LSTM: 0.968 against 0.912 PR-AUC, with intervals that don't overlap, and the n-gram fits every n up to 10 in about a minute and a half, with nothing to tune but n. With 33,661 distinct windows in all, there's little a network can generalise that a lookup table can't simply remember.
+- **DeepLog's k = 9 doesn't carry over.** The n-gram ranks an event only among the continuations it has seen; the LSTM ranks it among every event. A failure step that the n-gram puts last can still sit in the LSTM's top 9, so the same rule catches 61.8% of failures instead of 99.8%.
+- **It repeats exactly.** A second training run on the same machine saved weights with the same SHA-256 and gave the same scores.
