@@ -531,7 +531,8 @@ def test_errors_with_an_entry_missing(every_model: Path, tmp_path: Path, capsys:
 
 def test_errors_before_parse(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["errors", "--parsed", str(tmp_path)]) == 2
-    assert "run logad data and logad parse first" in capsys.readouterr().err
+    # pyarrow's FileNotFoundError has no filename; the message must still name the file.
+    assert "blocks.parquet is missing; run logad data and logad parse first" in capsys.readouterr().err
 
 
 def test_errors_cannot_write(every_model: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

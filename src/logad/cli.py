@@ -176,7 +176,7 @@ def _look(folder: Path) -> int:
         with log.open("rb") as f:
             summary = explore.summarize(f)
     except FileNotFoundError as e:
-        print(f"logad: {e.filename} is missing; run logad data first", file=sys.stderr)
+        print(f"logad: {e.filename or e} is missing; run logad data first", file=sys.stderr)
         return USAGE
     except explore.LabelError as e:
         print(f"logad: {e}", file=sys.stderr)
@@ -196,7 +196,7 @@ def _parse(folder: Path, out: Path) -> int:
         parse.write(parse.templates_table(parsed), out / "templates.parquet")
         parse.write(blocks, out / "blocks.parquet")
     except FileNotFoundError as e:
-        print(f"logad: {e.filename} is missing; run logad data first", file=sys.stderr)
+        print(f"logad: {e.filename or e} is missing; run logad data first", file=sys.stderr)
         return USAGE
     except explore.LabelError as e:
         print(f"logad: {e}", file=sys.stderr)
@@ -226,7 +226,7 @@ def _check(preprocessed: Path, parsed: Path) -> int:
             check.read_traces(preprocessed / "Event_traces.csv"),
         )
     except FileNotFoundError as e:
-        print(f"logad: {e.filename} is missing; run logad data and logad parse first", file=sys.stderr)
+        print(f"logad: {e.filename or e} is missing; run logad data and logad parse first", file=sys.stderr)
         return USAGE
     except check.TraceError as e:
         print(f"logad: {e}", file=sys.stderr)
@@ -240,7 +240,7 @@ def _split(parsed: Path) -> int:
     try:
         blocks = pq.read_table(parsed / "blocks.parquet", columns=["first", "label"])
     except FileNotFoundError as e:
-        print(f"logad: {e.filename} is missing; run logad data and logad parse first", file=sys.stderr)
+        print(f"logad: {e.filename or e} is missing; run logad data and logad parse first", file=sys.stderr)
         return USAGE
     labelled = blocks.filter(blocks.column("label").is_valid())
     first = labelled.column("first").to_numpy()
@@ -263,7 +263,7 @@ def _baselines(parsed: Path, out: Path, rounds: int) -> int:
     try:
         blocks = dataset.load(parsed)
     except FileNotFoundError as e:
-        print(f"logad: {e.filename} is missing; run logad data and logad parse first", file=sys.stderr)
+        print(f"logad: {e.filename or e} is missing; run logad data and logad parse first", file=sys.stderr)
         return USAGE
     try:
         parts = split.by_time(blocks.first)
@@ -304,7 +304,7 @@ def _unsupervised(parsed: Path, out: Path, models: Path, rounds: int) -> int:
     try:
         blocks = dataset.load(parsed)
     except FileNotFoundError as e:
-        print(f"logad: {e.filename} is missing; run logad data and logad parse first", file=sys.stderr)
+        print(f"logad: {e.filename or e} is missing; run logad data and logad parse first", file=sys.stderr)
         return USAGE
     found: dict[str, dict[str, object]] = {}
     saved: dict[str, dict[str, str]] = {}
@@ -357,7 +357,7 @@ def _supervised(parsed: Path, out: Path, models: Path, rounds: int) -> int:
     try:
         blocks = dataset.load(parsed)
     except FileNotFoundError as e:
-        print(f"logad: {e.filename} is missing; run logad data and logad parse first", file=sys.stderr)
+        print(f"logad: {e.filename or e} is missing; run logad data and logad parse first", file=sys.stderr)
         return USAGE
     found: dict[str, dict[str, object]] = {}
     saved: dict[str, dict[str, str]] = {}
@@ -401,7 +401,7 @@ def _sequence(parsed: Path, out: Path, models: Path, rounds: int, max_n: int) ->
     try:
         blocks = dataset.load(parsed)
     except FileNotFoundError as e:
-        print(f"logad: {e.filename} is missing; run logad data and logad parse first", file=sys.stderr)
+        print(f"logad: {e.filename or e} is missing; run logad data and logad parse first", file=sys.stderr)
         return USAGE
     try:
         parts = split.by_time(blocks.first)
@@ -457,7 +457,7 @@ def _lstm(parsed: Path, out: Path, models: Path, rounds: int, epochs: int) -> in
     try:
         blocks = dataset.load(parsed)
     except FileNotFoundError as e:
-        print(f"logad: {e.filename} is missing; run logad data and logad parse first", file=sys.stderr)
+        print(f"logad: {e.filename or e} is missing; run logad data and logad parse first", file=sys.stderr)
         return USAGE
     try:
         parts = split.by_time(blocks.first)
@@ -515,7 +515,7 @@ def _errors(parsed: Path, folder: Path) -> int:
     try:
         blocks = dataset.load(parsed)
     except FileNotFoundError as e:
-        print(f"logad: {e.filename} is missing; run logad data and logad parse first", file=sys.stderr)
+        print(f"logad: {e.filename or e} is missing; run logad data and logad parse first", file=sys.stderr)
         return USAGE
     try:
         found = errors.run(blocks, folder)
