@@ -16,6 +16,7 @@ import pyarrow.parquet as pq
 
 Ids = npt.NDArray[np.int32]
 Starts = npt.NDArray[np.int64]
+Times = npt.NDArray[np.int64]  # milliseconds since 1970
 Scores = npt.NDArray[np.float64]
 Labels = npt.NDArray[np.bool_]
 
@@ -82,3 +83,29 @@ def load(parsed: Path) -> Dataset:
         label=blocks.column("label").to_numpy(zero_copy_only=False),
         templates=dict(zip(templates["template"], templates["text"], strict=True)),
     )
+
+
+def times(parsed: Path) -> Any:
+    """Each labelled block's event times in ms, as a pyarrow list<int64> in the same rows and order as load().
+
+    The events table is matched to each block's sequence template by template, so a parse folder whose two
+    tables came from different runs is refused rather than paired up wrongly."""
+    events = pq.read_table(parsed / "events.parquet", columns=["line", "block", "time", "template"])
+    events = events.sort_by([("block", "ascending"), ("line", "ascending")])
+    blocks = pq.read_table(parsed / "blocks.parquet", columns=["block", "label", "sequence"])
+    blocks = blocks.filter(blocks.column("label").is_valid())
+    numbers = events.column("block").to_numpy()
+    seen, starts = np.unique(numbers, return_index=True)
+    wanted = blocks.column("block").to_numpy()
+    rows = np.searchsorted(seen, wanted)
+    found = rows < len(seen)
+    found[found] = seen[rows[found]] == wanted[found]
+    if not found.all():
+        raise DatasetError(f"{int((~found).sum())} blocks have no events in events.parquet; run logad parse again")
+    offsets = np.append(starts, len(numbers)).astype(np.int32)
+    stamps = events.column("time").combine_chunks().cast(pa.int64())
+    by_block = pa.ListArray.from_arrays(pa.array(offsets), stamps).take(pa.array(rows))
+    templates = pa.ListArray.from_arrays(pa.array(offsets), events.column("template").combine_chunks())
+    if not templates.take(pa.array(rows)).equals(blocks.column("sequence").combine_chunks()):
+        raise DatasetError("events.parquet and blocks.parquet don't match; run logad parse again")
+    return by_block
