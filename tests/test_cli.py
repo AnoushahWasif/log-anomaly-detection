@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from logad import data
+from logad import data, errors
 from logad.cli import main
 
 
@@ -214,8 +214,10 @@ def test_split_that_cannot_be_cut(tmp_path: Path, capsys: pytest.CaptureFixture[
     assert "same second" in capsys.readouterr().err
 
 
-def write_parsed(folder: Path, failing_every: int) -> None:
-    """1,000 blocks a second apart; every failing_every-th fails and logs an exception."""
+def write_parsed(folder: Path, failing_every: int, received: bool = False) -> None:
+    """1,000 blocks a second apart; every failing_every-th fails and logs an exception.
+
+    With received, every block also logs the "Received block" line logad errors counts copies by."""
     import pyarrow as pa  # noqa: PLC0415
 
     from logad import parse  # noqa: PLC0415
@@ -227,13 +229,19 @@ def write_parsed(folder: Path, failing_every: int) -> None:
             "first": pa.array(range(1000), pa.int64()).cast(pa.timestamp("s")).cast(pa.timestamp("ms")),
             "events": pa.array([2] * 1000, pa.int32()),
             "label": pa.array(label, pa.bool_()),
-            "sequence": pa.array([[0, 1 if bad else 0] for bad in label], pa.list_(pa.int32())),
+            "sequence": pa.array(
+                [[0, 1 if bad else 0, *([2] if received else [])] for bad in label], pa.list_(pa.int32())
+            ),
         },
         schema=parse.BLOCKS,
     )
     parse.write(table, folder / "blocks.parquet")
     templates = pa.table(
-        {"template": pa.array([0, 1], pa.int32()), "text": ["ok", "got exception"], "lines": pa.array([1, 1])},
+        {
+            "template": pa.array([0, 1, 2], pa.int32()),
+            "text": ["ok", "got exception", errors.RECEIVED],
+            "lines": pa.array([1, 1, 1]),
+        },
         schema=parse.TEMPLATES,
     )
     parse.write(templates, folder / "templates.parquet")
@@ -437,3 +445,108 @@ def test_lstm_cannot_save_or_write(tmp_path: Path, capsys: pytest.CaptureFixture
     assert "can't save the model" in capsys.readouterr().err
     assert main([*base, "--models", str(tmp_path / "m"), "--out", str(tmp_path / "taken")]) == 2
     assert "can't write" in capsys.readouterr().err
+
+
+@pytest.fixture(scope="module")
+def every_model(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A small parse with every model command run on it, as logad errors expects."""
+    folder = tmp_path_factory.mktemp("all")
+    write_parsed(folder, failing_every=5, received=True)
+    common = ["--parsed", str(folder), "--out", str(folder / "results"), "--models", str(folder / "models")]
+    assert main(["baselines", "--parsed", str(folder), "--out", str(folder / "results"), "--rounds", "2"]) == 0
+    for command in (["unsupervised"], ["supervised"], ["sequence", "--max-n", "2"], ["lstm", "--epochs", "1"]):
+        assert main([*command, *common, "--rounds", "2"]) == 0
+    return folder
+
+
+def copy_of(folder: Path, tmp_path: Path) -> Path:
+    import shutil  # noqa: PLC0415
+
+    shutil.copytree(folder, tmp_path / "copy")
+    return tmp_path / "copy"
+
+
+def test_errors_end_to_end(every_model: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    capsys.readouterr()
+    assert main(["errors", "--parsed", str(every_model), "--results", str(every_model / "results")]) == 0
+    printed = capsys.readouterr().out
+    assert printed.startswith("40 failing test blocks.")
+    assert "Missed by all of PCA tf-idf, forest, n-gram, LSTM:" in printed
+    saved = json.loads((every_model / "results" / "errors.json").read_text())["results"]
+    assert set(saved["detectors"]) == {
+        "grep rule",
+        "rare template",
+        "PCA tf-idf",
+        "forest",
+        "n-gram",
+        "LSTM",
+        "boosting",
+    }
+    assert saved["detectors"]["grep rule"]["missed"] == 0
+    assert set(saved["signatures"]) == {"n-gram", "PCA tf-idf"}
+
+
+def test_errors_refuses_a_stale_model(every_model: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    folder = copy_of(every_model, tmp_path)
+    path = folder / "results" / "supervised.json"
+    body = json.loads(path.read_text())
+    body["results"]["boosting"]["test"]["pr_auc"] = 0.5
+    path.write_text(json.dumps(body))
+    assert main(["errors", "--parsed", str(folder), "--results", str(folder / "results")]) == 2
+    assert "not the recorded 0.500000; rerun its command" in capsys.readouterr().err
+
+
+def test_errors_refuses_a_changed_model_file(
+    every_model: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = copy_of(every_model, tmp_path)
+    entry = json.loads((folder / "results" / "lstm.json").read_text())["run"]["models"]["LSTM"]
+    # The results file points at the original models folder; change that file's copy in place and restore it after.
+    model = Path(entry["file"])
+    original = model.read_bytes()
+    try:
+        model.write_bytes(original + b"x")
+        assert main(["errors", "--parsed", str(folder), "--results", str(folder / "results")]) == 2
+        assert "refusing to load" in capsys.readouterr().err
+    finally:
+        model.write_bytes(original)
+
+
+def test_errors_needs_every_results_file(every_model: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    folder = copy_of(every_model, tmp_path)
+    (folder / "results" / "lstm.json").unlink()
+    assert main(["errors", "--parsed", str(folder), "--results", str(folder / "results")]) == 2
+    assert "lstm.json is missing" in capsys.readouterr().err
+
+
+def test_errors_with_an_entry_missing(every_model: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    folder = copy_of(every_model, tmp_path)
+    path = folder / "results" / "unsupervised.json"
+    body = json.loads(path.read_text())
+    del body["results"]["PCA tf-idf"]
+    path.write_text(json.dumps(body))
+    assert main(["errors", "--parsed", str(folder), "--results", str(folder / "results")]) == 2
+    assert "has no entry 'PCA tf-idf'" in capsys.readouterr().err
+
+
+def test_errors_before_parse(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["errors", "--parsed", str(tmp_path)]) == 2
+    assert "run logad data and logad parse first" in capsys.readouterr().err
+
+
+def test_errors_cannot_write(every_model: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    folder = copy_of(every_model, tmp_path)
+    (folder / "results" / "errors.json").unlink(missing_ok=True)
+    (folder / "results" / "errors.json").mkdir()
+    assert main(["errors", "--parsed", str(folder), "--results", str(folder / "results")]) == 2
+    assert "can't write" in capsys.readouterr().err
+
+
+def test_errors_without_an_ngram_result(every_model: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    folder = copy_of(every_model, tmp_path)
+    path = folder / "results" / "sequence.json"
+    body = json.loads(path.read_text())
+    body["results"] = {k: v for k, v in body["results"].items() if not k.startswith("n-gram surprise")}
+    path.write_text(json.dumps(body))
+    assert main(["errors", "--parsed", str(folder), "--results", str(folder / "results")]) == 2
+    assert "has no n-gram surprise result" in capsys.readouterr().err

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 
-from logad import check, data, dataset, evaluate, explore, parse, results, split, store
+from logad import check, data, dataset, errors, evaluate, explore, parse, results, split, store
 from logad.features import Vocabulary
 from logad.models import baselines, iforest, lstm, ngram, pca, supervised
 
@@ -119,6 +119,17 @@ def parser() -> argparse.ArgumentParser:
         "--rounds", type=int, default=evaluate.ROUNDS, help=f"bootstrap rounds (default {evaluate.ROUNDS})"
     )
     deep.add_argument("--epochs", type=int, default=lstm.EPOCHS, help=f"training epochs (default {lstm.EPOCHS})")
+    miss = commands.add_parser("errors", help="what the saved models miss on test, and whether anything could catch it")
+    miss.add_argument(
+        "--parsed", type=Path, default=PARSED, metavar="DIR", help=f"logad parse output (default {PARSED})"
+    )
+    miss.add_argument(
+        "--results",
+        type=Path,
+        default=RESULTS,
+        metavar="DIR",
+        help=f"where the other commands wrote their results; errors.json goes here too (default {RESULTS})",
+    )
     return root
 
 
@@ -134,6 +145,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "unsupervised": lambda: _unsupervised(args.parsed, args.out / "unsupervised.json", args.models, args.rounds),
         "supervised": lambda: _supervised(args.parsed, args.out / "supervised.json", args.models, args.rounds),
         "sequence": lambda: _sequence(args.parsed, args.out / "sequence.json", args.models, args.rounds, args.max_n),
+        "errors": lambda: _errors(args.parsed, args.results),
         "lstm": lambda: _lstm(args.parsed, args.out / "lstm.json", args.models, args.rounds, args.epochs),
     }
     if args.command in commands:
@@ -496,4 +508,30 @@ def _lstm(parsed: Path, out: Path, models: Path, rounds: int, epochs: int) -> in
     print(
         f"Saved to {out}, weights in {path} (trained in {training:.0f} s, {time.perf_counter() - started:.0f} s in all)"
     )
+    return OK
+
+
+def _errors(parsed: Path, folder: Path) -> int:
+    try:
+        blocks = dataset.load(parsed)
+    except FileNotFoundError as e:
+        print(f"logad: {e.filename} is missing; run logad data and logad parse first", file=sys.stderr)
+        return USAGE
+    try:
+        found = errors.run(blocks, folder)
+    except (errors.ErrorsError, store.StoreError, split.SplitError, evaluate.MetricError) as e:
+        print(f"logad: {e}", file=sys.stderr)
+        return USAGE
+    try:
+        results.write(found, folder / "errors.json", {"cut": "each detector's validation threshold"})
+    except OSError as e:
+        print(f"logad: can't write {folder / 'errors.json'}: {e.strerror or e}", file=sys.stderr)
+        return USAGE
+    print(f"{found['failing']:,} failing test blocks. Missed at each detector's validation threshold:")
+    print(f"  {'detector':<14}{'missed':>7}{'no copies':>11}{'3 copies':>10}{'normal twin':>13}")
+    for name, row in found["detectors"].items():
+        twin = row["normal_twin_by_counts"]
+        print(f"  {name:<14}{row['missed']:>7,}{row['no_copies']:>11,}{row['three_copies']:>10,}{twin:>13,}")
+    print(f"Missed by all of {', '.join(errors.MODELS)}: {found['missed_by_all_models']:,}")
+    print(f"Saved to {folder / 'errors.json'}")
     return OK
