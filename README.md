@@ -18,6 +18,7 @@ uv run logad split  # train / validation / test by first-seen time, with each pa
 uv run logad baselines  # grep rule and rarest template on the test part, into results/ (under a minute)
 uv run logad unsupervised  # PCA and isolation forest without labels, on count and TF-IDF vectors (about 3 min)
 uv run logad supervised  # logistic regression and gradient boosting on training labels, for reference (under 2 min)
+uv run logad sequence  # n-gram next-event model on normal training blocks, n chosen on validation (about 3 min)
 ```
 
 What the first look and the parse check found is in [docs/DATA.md](docs/DATA.md); scores so far are in [docs/RESULTS.md](docs/RESULTS.md).
