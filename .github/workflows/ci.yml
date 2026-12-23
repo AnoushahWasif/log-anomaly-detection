@@ -33,9 +33,12 @@ jobs:
       - name: Tests
         run: uv run pytest
       - name: pip-audit
+        # Every version is pinned by the lockfile, so pip-audit looks them up instead of installing them.
+        # torch's "+cpu" only marks the CPU build of the same release, which PyPI doesn't list, so it's
+        # audited as the plain version.
         run: |
-          uv export --frozen --no-hashes --no-emit-project --format requirements-txt > /tmp/requirements.txt
-          uv run pip-audit --strict -r /tmp/requirements.txt
+          uv export --frozen --no-hashes --no-emit-project --format requirements-txt | sed 's/+cpu//' > /tmp/requirements.txt
+          uv run pip-audit --strict --disable-pip --no-deps -r /tmp/requirements.txt
 
   secrets:
     runs-on: ubuntu-24.04

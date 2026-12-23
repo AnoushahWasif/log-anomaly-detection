@@ -10,7 +10,17 @@ dependencies = [
     "numpy>=2.3",
     "pyarrow>=22",
     "scikit-learn>=1.7",
+    "torch>=2.8",
 ]
+
+[[tool.uv.index]]
+# CPU-only PyTorch: the default PyPI wheel for Linux pulls gigabytes of CUDA libraries.
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
 
 [project.scripts]
 logad = "logad.cli:main"
