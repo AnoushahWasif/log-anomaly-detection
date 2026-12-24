@@ -17,6 +17,7 @@ Counts for the longest n also hold every shorter n, so one fit serves every n up
 
 import math
 from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Self
 
@@ -35,6 +36,19 @@ Context = tuple[int, ...]
 
 class ModelError(ValueError):
     pass
+
+
+@dataclass(frozen=True)
+class Step:
+    """A block's most surprising step: event came after previous, and the context it was judged in had been
+    followed by it count times out of total in normal training."""
+
+    surprise: float
+    event: int
+    previous: int
+    count: int
+    total: int
+    context: int  # events of context it was judged in, after backing off; 0 means none at all
 
 
 class NGram:
@@ -94,13 +108,51 @@ class NGram:
             worst_rank[b], worst_surprise[b] = rank, surprise
         return worst_rank, worst_surprise
 
+    def opening(self) -> set[int]:
+        """Events that begin a normal training block. Empty for n = 1, which keeps no start context."""
+        return set(self.counts.get((START,) * (self.n - 1), {})) if self.n > 1 else set()
+
+    def worst(self, blocks: Blocks, partial: npt.NDArray[np.bool_] | None = None) -> list[Step]:
+        """Each block's most surprising step (the first one on a tie), to explain its surprise score.
+
+        A partial block began before the log did, so it gets no start marker and its first n - 1 events serve
+        only as context: what it opens with says nothing about it."""
+        if partial is None:
+            partial = np.zeros(len(blocks), dtype=np.bool_)
+        if len(partial) != len(blocks):
+            raise ModelError(f"{len(partial)} partial flags for {len(blocks)} blocks")
+        found = []
+        ids = blocks.ids.tolist()
+        bounds = zip(blocks.starts[:-1].tolist(), blocks.starts[1:].tolist(), partial.tolist(), strict=True)
+        for start, end, cut in bounds:
+            events = ids[start:end]
+            padded = ([] if cut else [START] * (self.n - 1)) + events + [END]
+            best: Step | None = None
+            for i in range(min(self.n - 1, len(events)) if cut else self.n - 1, len(padded)):
+                context = self._known(tuple(padded[max(i - self.n + 1, 0) : i]))
+                count, total = self.counts[context].get(padded[i], 0), self._totals[context]
+                surprise = self._surprise(count, total)
+                if best is None or surprise > best.surprise:
+                    previous = padded[i - 1] if i else START
+                    best = Step(surprise, padded[i], previous, count, total, len(context))
+            if best is None:  # pragma: no cover - every block has at least its end marker
+                raise ModelError("a block with no steps")
+            found.append(best)
+        return found
+
     def _event(self, context: Context, event: int) -> tuple[int, float]:
+        context = self._known(context)
+        rank = self._ranks[context].get(event, self.events + 1)
+        return rank, self._surprise(self.counts[context].get(event, 0), self._totals[context])
+
+    def _known(self, context: Context) -> Context:
+        """The longest seen suffix of a context; the empty one is always seen."""
         while context not in self.counts:
             context = context[1:]
-        count = self.counts[context].get(event, 0)
-        rank = self._ranks[context].get(event, self.events + 1)
-        surprise = -math.log((count + ALPHA) / (self._totals[context] + ALPHA * (self.events + 1)))
-        return rank, surprise
+        return context
+
+    def _surprise(self, count: int, total: int) -> float:
+        return -math.log((count + ALPHA) / (total + ALPHA * (self.events + 1)))
 
     def save(self, path: Path) -> str:
         width = max(self.n - 1, 1)
