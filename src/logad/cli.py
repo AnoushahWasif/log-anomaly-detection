@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 
-from logad import check, data, dataset, errors, evaluate, explore, leakage, parse, results, split, store
+from logad import check, data, dataset, errors, evaluate, explore, leakage, parse, results, split, store, templates
 from logad.features import Vocabulary
 from logad.models import baselines, iforest, lstm, ngram, pca, supervised
 
@@ -428,6 +428,9 @@ def _sequence(parsed: Path, out: Path, models: Path, rounds: int, max_n: int) ->
         model = biggest.shorter(best)
         path = models / f"ngram-{best}.npz"
         digest = model.save(path)
+        # The ids mean nothing without the table they index; logad score matches new lines against it.
+        table = models / "templates.npz"
+        table_digest = templates.save(blocks.templates, table)
         (valid_rank, valid_surprise), (test_rank, test_surprise) = model.score(valid[0]), model.score(test[0])
         found = {
             f"n-gram surprise (n={best})": results.summarize(
@@ -449,7 +452,10 @@ def _sequence(parsed: Path, out: Path, models: Path, rounds: int, max_n: int) ->
         "ngram": {"max_n": max_n, "chosen_n": best, "alpha": ngram.ALPHA, "label_free_k": ngram.K},
         "valid_pr_auc_by_n": {str(n): ap for n, ap in by_n.items()},
         "trained_on": f"{len(normal):,} normal training blocks",
-        "models": {"n-gram": {"file": path.as_posix(), "sha256": digest}},
+        "models": {
+            "n-gram": {"file": path.as_posix(), "sha256": digest},
+            "templates": {"file": table.as_posix(), "sha256": table_digest},
+        },
         "bootstrap": {"rounds": rounds, "seed": evaluate.SEED},
     }
     try:
