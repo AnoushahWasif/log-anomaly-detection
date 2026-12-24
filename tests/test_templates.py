@@ -1,6 +1,11 @@
+from pathlib import Path
+
+import numpy as np
 import pytest
 
+from logad import store, templates
 from logad.drain import MAX_TOKENS, Drain
+from logad.store import StoreError
 from logad.templates import Matcher, TemplateError
 
 TEMPLATES = {
@@ -70,3 +75,24 @@ def test_long_messages_are_cut_as_drain_cuts_them() -> None:
 def test_bad_template_tables_are_refused(templates: dict[int, str], message: str) -> None:
     with pytest.raises(TemplateError, match=message):
         Matcher(templates)
+
+
+def test_save_and_load(tmp_path: Path) -> None:
+    path = tmp_path / "templates.npz"
+    digest = templates.save(TEMPLATES | {9: "ünïcode <*> ok"}, path)
+    assert templates.load(path, digest) == TEMPLATES | {9: "ünïcode <*> ok"}
+
+
+def test_load_refuses_a_changed_file(tmp_path: Path) -> None:
+    path = tmp_path / "templates.npz"
+    digest = templates.save(TEMPLATES, path)
+    templates.save(TEMPLATES | {9: "extra"}, path)
+    with pytest.raises(StoreError, match="refusing to load"):
+        templates.load(path, digest)
+
+
+def test_load_refuses_mismatched_arrays(tmp_path: Path) -> None:
+    path = tmp_path / "templates.npz"
+    digest = store.save_arrays(path, {"ids": np.array([0, 1]), "texts": np.array(["a"])})
+    with pytest.raises(TemplateError, match="2 ids for 1 texts"):
+        templates.load(path, digest)

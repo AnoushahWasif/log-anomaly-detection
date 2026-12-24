@@ -7,6 +7,11 @@ and every fixed token equal. A message that fits none gets the id one past the l
 models treat as never seen.
 """
 
+from pathlib import Path
+
+import numpy as np
+
+from logad import store
 from logad.drain import MAX_MESSAGE, MAX_TOKENS, WILDCARD, Cluster, mask
 
 MAX_CACHE = 200_000  # distinct masked messages remembered, as in Drain
@@ -50,3 +55,18 @@ class Matcher:
             if fixed > best_fixed and all(p in (WILDCARD, t) for p, t in zip(pattern, tokens, strict=True)):
                 best, best_fixed = template, fixed
         return best
+
+
+def save(templates: dict[int, str], path: Path) -> str:
+    """The template table a model was trained with, as plain arrays; returns its SHA-256."""
+    ids = sorted(templates)
+    return store.save_arrays(
+        path, {"ids": np.array(ids, dtype=np.int32), "texts": np.array([templates[i] for i in ids], dtype=np.str_)}
+    )
+
+
+def load(path: Path, sha256: str) -> dict[int, str]:
+    saved = store.load_arrays(path, sha256)
+    if saved["ids"].shape != saved["texts"].shape:
+        raise TemplateError(f"{path} has {len(saved['ids'])} ids for {len(saved['texts'])} texts")
+    return dict(zip(saved["ids"].tolist(), saved["texts"].tolist(), strict=True))
