@@ -22,6 +22,7 @@ uv run logad sequence  # n-gram next-event model on normal training blocks, n ch
 uv run logad lstm  # DeepLog-style LSTM on normal training blocks, CPU only (about 4 min)
 uv run logad errors  # what each saved model misses, and whether the misses overlap (under a minute)
 uv run logad leakage  # the same detectors on a random split and with training cut at the validation start
+uv run logad score data/raw/HDFS_v1/HDFS.log  # rank the blocks of a log with the saved n-gram: scores.csv, with a reason per block
 ```
 
 What the first look and the parse check found is in [docs/DATA.md](docs/DATA.md); scores so far are in [docs/RESULTS.md](docs/RESULTS.md).

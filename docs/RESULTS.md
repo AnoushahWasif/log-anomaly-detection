@@ -130,3 +130,25 @@ Test PR-AUC with 95% intervals. The random split's test part is 2.92% failing ag
 - **The baselines don't move.** The grep rule learns nothing, and the rare template's test scores come out the same to every digit (0.714).
 
 A detector that runs in production is trained on what has been logged so far, so the cut column is the honest one. Which way it moves a score depends on the model, so it has to be measured, not assumed.
+
+## Scoring a new log (day 10)
+
+`logad score LOGFILE` ranks the blocks of a new HDFS-format log with the saved n-gram (n = 8). It matches each line to the trained templates, scores every block by its most surprising step, and flags the block when that score reaches the validation threshold (8.52). The model and its template table load only through the SHA-256s in `results/sequence.json`. The output is a CSV: rank, block, first seen, lines, score, flagged, partial, and the reason.
+
+```
+rank,block,first_seen,lines,score,flagged,partial,reason
+1,blk_-8338611834813524437,2008-11-11 08:07:41,16,18.1229,True,False,"""Receiving empty packet for block <BLK>"", which no normal training block ever logged"
+```
+
+Run on the last 2,000,000 lines of HDFS_v1 (all from the test hours, 57 s), checked against Loghub's labels:
+
+| Blocks | Count | Failing | Flagged | Recall | Precision |
+|---|---|---|---|---|---|
+| Start inside the file | 107,883 | 1,367 | 1,796 | 99.1% | 75.4% |
+| Began before the file | 72,316 | 3,028 | 342 | 11.1% | 98.5% |
+| All | 180,199 | 4,395 | 2,138 | 38.5% | 79.1% |
+
+- **Blocks that start inside the file score like the test part.** Day 7's threshold gave recall 98.6% and precision 78.7% on test.
+- **A file starts in the middle of many blocks.** 40% of the blocks here began before the first line. The first version flagged all 72,316 of them for opening with "Deleting block". Now a block whose first line never opens a normal training block is marked partial and judged on its later steps. That leaves 342 flags, nearly all real failures. Recall on these blocks is low because most of their failure lines came before the file started. Across the whole dataset, 11 blocks open with an unusual line on their own; all 11 are failures, and the partial rule can miss them.
+- **The reason says what the model checked.** When the line before was never seen in normal training either, the model falls back to no context at all, and the reason says the line was never logged in normal training instead of quoting a pair it never looked up.
+- **Cells are formula-safe.** The reason quotes template text, which comes from the log, so a cell starting with = + - @, a tab or a carriage return gets a leading apostrophe.
