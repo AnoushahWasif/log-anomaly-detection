@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from logad import data, errors
+from logad import data, errors, templates
 from logad.cli import main
 
 
@@ -388,6 +388,8 @@ def test_sequence_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str])
     assert saved["run"]["trained_on"] == "480 normal training blocks"
     entry = saved["run"]["models"]["n-gram"]
     assert NGram.load(Path(entry["file"]), entry["sha256"]).n == 1
+    table = saved["run"]["models"]["templates"]
+    assert templates.load(Path(table["file"]), table["sha256"]) == {0: "ok", 1: "got exception", 2: errors.RECEIVED}
 
 
 def test_sequence_before_parse(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

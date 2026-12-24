@@ -6,6 +6,7 @@ import pytest
 
 from logad import parse
 from logad.parse import block_number, blocks_table, events_table, templates_table, write
+from logad.templates import Matcher
 
 LOG = [
     b"081109 203518 143 INFO dfs.DataNode$DataXceiver: Receiving block blk_-5 src: /10.0.0.1:1 dest: /10.0.0.2:50010\n",
@@ -101,3 +102,16 @@ def test_empty_log() -> None:
     assert events_table(parsed).num_rows == 0
     assert templates_table(parsed).num_rows == 0
     assert blocks_table(parsed, {}).num_rows == 0
+
+
+def test_parse_with_fixed_templates_learns_nothing() -> None:
+
+    lines = [
+        b"081109 203615 148 INFO dfs.DataNode$PacketResponder: PacketResponder 1 for block blk_3886 terminating",
+        b"081109 203807 222 INFO dfs.DataNode$PacketResponder: Something new for blk_-69",
+    ]
+    matcher = Matcher({5: "PacketResponder <NUM> for block <BLK> terminating"})
+    parsed = parse.parse(lines, templates=matcher)
+    assert list(parsed.template) == [5, 6]
+    assert parsed.drain.clusters == []
+    assert matcher.unmatched == 1

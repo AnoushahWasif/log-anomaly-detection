@@ -1,10 +1,10 @@
 {
   "run": {
-    "created": "2026-12-23T09:55:38+00:00",
+    "created": "2026-12-24T19:36:18+00:00",
     "logad": "0.1.0",
-    "commit": "ba7db236b9057d13ceb5ad8a5ec6435405d2f164",
+    "commit": "afb39f96759757a9ed05a646fe8e50c85d10eb24",
     "uncommitted_changes": false,
-    "code_sha256": "7262f5a6dfee604b1a632d218a63cc7c9711d4b80ab21eac1bf08a71797fddc9",
+    "code_sha256": "ead792ef01943538f73d2302741cdc653bb87a8efb1af495a4ee5859ba134edd",
     "data_sha256": "04f919f2185821f23f045dca611a7586429bdabc601bd7b43f30005f8e289b01",
     "split": {
       "by": "first-seen time",
@@ -42,6 +42,10 @@
       "n-gram": {
         "file": "models/ngram-8.npz",
         "sha256": "02c76bd1ab9a593f33a768d4ccdc1f711af30dff6236970f178db4ddc0677455"
+      },
+      "templates": {
+        "file": "models/templates.npz",
+        "sha256": "94858e41cec61aaf28a2de392aa9f294b6b563b71dcb2ddbc77e20e8656aed2a"
       }
     },
     "bootstrap": {
