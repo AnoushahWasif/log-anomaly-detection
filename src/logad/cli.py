@@ -6,10 +6,25 @@ import time
 from collections.abc import Callable, Sequence
 from importlib.metadata import version
 from pathlib import Path
+from typing import Any
 
 import pyarrow.parquet as pq
 
-from logad import check, data, dataset, errors, evaluate, explore, leakage, parse, results, split, store, templates
+from logad import (
+    check,
+    data,
+    dataset,
+    errors,
+    evaluate,
+    explore,
+    leakage,
+    parse,
+    results,
+    score,
+    split,
+    store,
+    templates,
+)
 from logad.features import Vocabulary
 from logad.models import baselines, iforest, lstm, ngram, pca, supervised
 
@@ -18,6 +33,8 @@ PARSED = Path("data/parsed")
 RESULTS = Path("results")
 MODELS = Path("models")
 MAX_N = 10
+SCORES = Path("scores.csv")
+SHOWN = 5  # top rows printed after scoring
 
 
 def parser() -> argparse.ArgumentParser:
@@ -129,6 +146,7 @@ def parser() -> argparse.ArgumentParser:
     leak.add_argument(
         "--rounds", type=int, default=evaluate.ROUNDS, help=f"bootstrap rounds (default {evaluate.ROUNDS})"
     )
+    _score_parser(commands)
     miss = commands.add_parser("errors", help="what the saved models miss on test, and whether anything could catch it")
     miss.add_argument(
         "--parsed", type=Path, default=PARSED, metavar="DIR", help=f"logad parse output (default {PARSED})"
@@ -141,6 +159,21 @@ def parser() -> argparse.ArgumentParser:
         help=f"where the other commands wrote their results; errors.json goes here too (default {RESULTS})",
     )
     return root
+
+
+def _score_parser(commands: Any) -> None:
+    rank = commands.add_parser("score", help="rank the blocks of a new HDFS-format log, with a reason for each")
+    rank.add_argument("log", type=Path, metavar="LOGFILE", help="the log to score, in HDFS format")
+    rank.add_argument(
+        "--results",
+        type=Path,
+        default=RESULTS,
+        metavar="DIR",
+        help=f"where logad sequence wrote sequence.json (default {RESULTS})",
+    )
+    rank.add_argument(
+        "--out", type=Path, default=SCORES, metavar="FILE", help=f"where to write the ranked CSV (default {SCORES})"
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -156,6 +189,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "supervised": lambda: _supervised(args.parsed, args.out / "supervised.json", args.models, args.rounds),
         "sequence": lambda: _sequence(args.parsed, args.out / "sequence.json", args.models, args.rounds, args.max_n),
         "errors": lambda: _errors(args.parsed, args.results),
+        "score": lambda: _score(args.log, args.results, args.out),
         "leakage": lambda: _leakage(args.parsed, args.out / "leakage.json", args.rounds),
         "lstm": lambda: _lstm(args.parsed, args.out / "lstm.json", args.models, args.rounds, args.epochs),
     }
@@ -600,5 +634,33 @@ def _leakage(parsed: Path, out: Path, rounds: int) -> int:
             f"{setup}: trained on {used['blocks']:,} blocks, {used['events']:,} events "
             f"({used['still_running']:,} cut off); test failing share {row['test_failing_share']:.2%}"
         )
+    print(f"Saved to {out} ({time.perf_counter() - started:.0f} s)")
+    return OK
+
+
+def _score(log: Path, folder: Path, out: Path) -> int:
+    started = time.perf_counter()
+    try:
+        with log.open("rb") as lines:
+            found = score.run(lines, folder)
+    except (FileNotFoundError, IsADirectoryError, PermissionError) as e:
+        print(f"logad: can't read {e.filename or log}: {e.strerror or e}", file=sys.stderr)
+        return USAGE
+    except (score.ScoreError, store.StoreError, templates.TemplateError, ngram.ModelError) as e:
+        print(f"logad: {e}", file=sys.stderr)
+        return USAGE
+    try:
+        score.write(found.rows, out)
+    except OSError as e:
+        print(f"logad: can't write {out}: {e.strerror or e}", file=sys.stderr)
+        return USAGE
+    flagged = sum(row["flagged"] for row in found.rows)
+    print(f"{found.lines:,} lines, {len(found.rows):,} blocks; {flagged:,} flagged at score >= {found.threshold:.2f}")
+    if found.unusable:
+        print(f"{found.unusable:,} lines skipped: no timestamp or no block id")
+    if found.unmatched:
+        print(f"{found.unmatched:,} lines match no template from training; they count as never seen")
+    for row in found.rows[:SHOWN]:
+        print(f"  {row['rank']:>3}  {row['block']}  {row['score']:7.2f}  {row['reason']}")
     print(f"Saved to {out} ({time.perf_counter() - started:.0f} s)")
     return OK
