@@ -120,3 +120,19 @@ def test_a_cut_off_block_teaches_no_end() -> None:
 def test_ended_flags_must_match_the_blocks() -> None:
     with pytest.raises(ModelError, match="1 ended flags for 2 blocks"):
         NGram.fit(Blocks.from_lists([[1], [2]]), n=2, ended=np.array([True]))
+
+
+def test_worst_step_explains_the_surprise_score() -> None:
+    model = NGram.fit(NORMAL, n=2)
+    blocks = Blocks.from_lists([[1, 2, 2, 2, 5], [1, 2, 9], [1]])
+    steps = model.worst(blocks)
+    assert [s.surprise for s in steps] == model.score(blocks)[1].tolist()
+    # 9 was never seen after 2; 2 was followed by something 30 times.
+    assert (steps[1].event, steps[1].previous, steps[1].count, steps[1].total) == (9, 2, 0, 30)
+    # A block that stops after allocate: the end marker never followed 1.
+    assert (steps[2].event, steps[2].previous, steps[2].count) == (END, 1, 0)
+
+
+def test_worst_step_reports_the_start_marker_for_a_first_event() -> None:
+    step = NGram.fit(NORMAL, n=3).worst(Blocks.from_lists([[7, 2, 2, 2, 5]]))[0]
+    assert (step.event, step.previous, step.count) == (7, START, 0)

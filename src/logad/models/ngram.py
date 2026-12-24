@@ -17,6 +17,7 @@ Counts for the longest n also hold every shorter n, so one fit serves every n up
 
 import math
 from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Self
 
@@ -35,6 +36,18 @@ Context = tuple[int, ...]
 
 class ModelError(ValueError):
     pass
+
+
+@dataclass(frozen=True)
+class Step:
+    """A block's most surprising step: event came after previous, and the context it was judged in had been
+    followed by it count times out of total in normal training."""
+
+    surprise: float
+    event: int
+    previous: int
+    count: int
+    total: int
 
 
 class NGram:
@@ -94,13 +107,37 @@ class NGram:
             worst_rank[b], worst_surprise[b] = rank, surprise
         return worst_rank, worst_surprise
 
+    def worst(self, blocks: Blocks) -> list[Step]:
+        """Each block's most surprising step (the first one on a tie), to explain its surprise score."""
+        found = []
+        ids = blocks.ids.tolist()
+        for start, end in zip(blocks.starts[:-1].tolist(), blocks.starts[1:].tolist(), strict=True):
+            padded = [START] * (self.n - 1) + ids[start:end] + [END]
+            best: Step | None = None
+            for i in range(self.n - 1, len(padded)):
+                context = self._known(tuple(padded[i - self.n + 1 : i]))
+                count, total = self.counts[context].get(padded[i], 0), self._totals[context]
+                surprise = self._surprise(count, total)
+                if best is None or surprise > best.surprise:
+                    best = Step(surprise, padded[i], padded[i - 1] if i else START, count, total)
+            if best is None:  # pragma: no cover - every block has at least its end marker
+                raise ModelError("a block with no steps")
+            found.append(best)
+        return found
+
     def _event(self, context: Context, event: int) -> tuple[int, float]:
+        context = self._known(context)
+        rank = self._ranks[context].get(event, self.events + 1)
+        return rank, self._surprise(self.counts[context].get(event, 0), self._totals[context])
+
+    def _known(self, context: Context) -> Context:
+        """The longest seen suffix of a context; the empty one is always seen."""
         while context not in self.counts:
             context = context[1:]
-        count = self.counts[context].get(event, 0)
-        rank = self._ranks[context].get(event, self.events + 1)
-        surprise = -math.log((count + ALPHA) / (self._totals[context] + ALPHA * (self.events + 1)))
-        return rank, surprise
+        return context
+
+    def _surprise(self, count: int, total: int) -> float:
+        return -math.log((count + ALPHA) / (total + ALPHA * (self.events + 1)))
 
     def save(self, path: Path) -> str:
         width = max(self.n - 1, 1)
