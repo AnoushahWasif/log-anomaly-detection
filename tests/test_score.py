@@ -83,15 +83,15 @@ def test_a_log_with_no_usable_lines(results: Path) -> None:
 
 
 def test_reasons() -> None:
-    assert score.reason(Step(5.0, 1, START, 0, 10), TABLE, 3) == (
+    assert score.reason(Step(5.0, 1, START, 0, 10, 1), TABLE, 3) == (
         '"Received block <BLK> of size <NUM> from /<IP>" after the start of the block '
         "(0 of 10 times in normal training)"
     )
-    assert score.reason(Step(5.0, END, 3, 0, 10), TABLE, 3) == (
+    assert score.reason(Step(5.0, END, 3, 0, 10, 1), TABLE, 3) == (
         "the block stops after a line that matches no known template (0 of 10 times in normal training)"
     )
     long = {0: "x" * 200}
-    assert score.reason(Step(1.0, 0, START, 1, 1_000_000), long, 1).endswith(
+    assert score.reason(Step(1.0, 0, START, 1, 1_000_000, 1), long, 1).endswith(
         '..." after the start of the block (1 of 1,000,000 times in normal training)'
     )
 

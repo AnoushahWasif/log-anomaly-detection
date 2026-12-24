@@ -136,3 +136,38 @@ def test_worst_step_explains_the_surprise_score() -> None:
 def test_worst_step_reports_the_start_marker_for_a_first_event() -> None:
     step = NGram.fit(NORMAL, n=3).worst(Blocks.from_lists([[7, 2, 2, 2, 5]]))[0]
     assert (step.event, step.previous, step.count) == (7, START, 0)
+
+
+def test_opening_events() -> None:
+    assert NGram.fit(NORMAL, n=3).opening() == {1}
+    assert NGram.fit(NORMAL, n=1).opening() == set()
+
+
+def test_a_partial_block_is_not_judged_on_how_it_opens() -> None:
+    model = NGram.fit(NORMAL, n=2)
+    tail = Blocks.from_lists([[2, 2, 5]])  # a normal block whose allocate line came before the log
+    whole = model.worst(tail)[0]
+    assert (whole.event, whole.previous, whole.count) == (2, START, 0)
+    cut = model.worst(tail, partial=np.array([True]))[0]
+    assert cut.surprise < whole.surprise
+    assert cut.count > 0
+
+
+def test_a_partial_block_shorter_than_its_context_is_judged_on_its_end() -> None:
+    model = NGram.fit(NORMAL, n=4)
+    step = model.worst(Blocks.from_lists([[5]]), partial=np.array([True]))[0]
+    assert (step.event, step.previous, step.context) == (END, 5, 1)
+
+
+def test_the_context_length_shows_a_back_off() -> None:
+    model = NGram.fit(NORMAL, n=2)
+    # 9 was never logged, so the step after it backs off to no context at all.
+    step = model.worst(Blocks.from_lists([[1, 9, 2, 2, 2, 5]]))[0]
+    assert (step.event, step.context) == (9, 1)
+    after = model.worst(Blocks.from_lists([[9]]), partial=np.array([True]))[0]
+    assert (after.event, after.previous, after.context) == (END, 9, 0)
+
+
+def test_partial_flags_must_match_the_blocks() -> None:
+    with pytest.raises(ModelError, match="1 partial flags for 2 blocks"):
+        NGram.fit(NORMAL, n=2).worst(Blocks.from_lists([[1], [2]]), partial=np.array([True]))
