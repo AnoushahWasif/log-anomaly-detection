@@ -19,6 +19,7 @@ import pyarrow.parquet as pq
 
 from logad.drain import Drain
 from logad.explore import BLOCK, HEADER, MAX_LINE, parse_time
+from logad.templates import Matcher
 
 # Parquet has no seconds unit and would hand timestamp[s] back as [ms], so the schema says ms: what's
 # written is exactly what's read. The log itself has one-second resolution.
@@ -56,8 +57,10 @@ def block_number(raw: bytes) -> int:
     return int(raw[4:])
 
 
-def parse(lines: Iterable[bytes], drain: Drain | None = None) -> Parsed:
+def parse(lines: Iterable[bytes], drain: Drain | None = None, *, templates: Matcher | None = None) -> Parsed:
+    """With templates, lines are matched to those fixed templates and Drain learns nothing (logad score)."""
     result = Parsed(drain=drain or Drain())
+    assign = (templates or result.drain).add
     seconds: dict[bytes, int | None] = {}
     for number, raw in enumerate(lines, start=1):
         result.lines += 1
@@ -75,7 +78,7 @@ def parse(lines: Iterable[bytes], drain: Drain | None = None) -> Parsed:
             result.no_block += 1
             continue
         message = line[header.end() :].decode("utf-8", "replace").strip()
-        template = result.drain.add(message).id
+        template = assign(message).id
         for raw_id in sorted(ids):
             result.line.append(number)
             result.block.append(block_number(raw_id))
