@@ -70,6 +70,17 @@ def test_blocks_are_ranked_with_reasons(results: Path) -> None:
     )
     assert found.rows[2]["reason"].endswith("after the start of the block (50 of 50 times in normal training)")
     assert (found.rows[2]["lines"], found.rows[2]["first_seen"]) == (3, "2008-11-09 20:35:18")
+    assert not any(r["partial"] for r in found.rows)
+
+
+def test_a_block_that_began_before_the_log_is_partial(results: Path) -> None:
+    # blk_7's Receiving and Received lines came before this log; only its delete is here.
+    log = [line("203518", "Deleting block blk_7 file /data/blk_7"), *normal("blk_8", "203519")]
+    found = score.run(log, results)
+    assert found.partial == 1
+    row = next(r for r in found.rows if r["block"] == "blk_7")
+    assert (row["partial"], row["flagged"]) == (True, False)
+    assert row["reason"] == 'the block stops after "Deleting block <BLK> file <*>" (50 of 50 times in normal training)'
 
 
 def test_ties_keep_log_order(results: Path) -> None:
@@ -89,6 +100,13 @@ def test_reasons() -> None:
     )
     assert score.reason(Step(5.0, END, 3, 0, 10, 1), TABLE, 3) == (
         "the block stops after a line that matches no known template (0 of 10 times in normal training)"
+    )
+    assert score.reason(Step(9.0, 1, 3, 0, 500, 0), TABLE, 4) == (
+        '"Received block <BLK> of size <NUM> from /<IP>", which no normal training block ever logged'
+    )
+    assert score.reason(Step(1.0, 1, 3, 7, 500, 0), TABLE, 4) == (
+        '"Received block <BLK> of size <NUM> from /<IP>" after a line that matches no known template, '
+        "which no normal training block ever logged"
     )
     long = {0: "x" * 200}
     assert score.reason(Step(1.0, 0, START, 1, 1_000_000, 1), long, 1).endswith(

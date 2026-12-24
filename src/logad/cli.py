@@ -656,6 +656,8 @@ def _score(log: Path, folder: Path, out: Path) -> int:
         return USAGE
     flagged = sum(row["flagged"] for row in found.rows)
     print(f"{found.lines:,} lines, {len(found.rows):,} blocks; {flagged:,} flagged at score >= {found.threshold:.2f}")
+    if found.partial:
+        print(f"{found.partial:,} blocks began before this log; they're judged on their later lines")
     if found.unusable:
         print(f"{found.unusable:,} lines skipped: no timestamp or no block id")
     if found.unmatched:

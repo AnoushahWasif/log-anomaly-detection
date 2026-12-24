@@ -75,6 +75,7 @@ def test_score_a_new_log(trained: Path, tmp_path: Path, capsys: pytest.CaptureFi
     assert printed.startswith("17 lines, 4 blocks; 3 flagged at score >= ")
     assert "1 lines skipped: no timestamp or no block id\n" in printed
     assert "1 lines match no template from training; they count as never seen\n" in printed
+    assert "began before this log" not in printed
     with out.open(newline="", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
     assert [r["block"] for r in rows][-1] == "blk_5001"
@@ -129,3 +130,14 @@ def test_score_to_a_place_it_cant_write(trained: Path, tmp_path: Path, capsys: p
     ]
     assert main(args) == 2
     assert "can't write" in capsys.readouterr().err
+
+
+def test_score_a_log_that_starts_mid_block(trained: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    log = tmp_path / "tail.log"
+    lines = block_lines(7001, 0)[-2:] + block_lines(7002, 1)  # 7001's first lines came before this file
+    log.write_text("\n".join(lines) + "\n")
+    capsys.readouterr()
+    assert main(["score", str(log), "--results", str(trained / "results"), "--out", str(tmp_path / "s.csv")]) == 0
+    printed = capsys.readouterr().out
+    assert printed.startswith("6 lines, 2 blocks; 0 flagged at score >= ")
+    assert "1 blocks began before this log; they're judged on their later lines\n" in printed
