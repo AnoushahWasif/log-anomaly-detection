@@ -53,7 +53,8 @@ It's an ML project first, but the setting is security and operations work: the s
 | `features.py` | Count vectors and TF-IDF, fitted on training blocks only |
 | `models/` | Baselines, PCA, isolation forest, n-gram, LSTM, supervised reference; each with fit, score and a saved, hash-checked artefact |
 | `evaluate.py` | Metrics at a budget, thresholds from validation, bootstrap intervals, run metadata (data hash, git commit, settings) |
-| `cli.py` | `logad data`, `logad parse`, `logad train`, `logad score LOGFILE` (a ranked CSV of blocks with the reason, formula-safe cells), `logad holdout` (once) |
+| `summary.py` | Every detector from the results files in one table; refuses files made from different data or a different split; picks the detector on validation PR-AUC only |
+| `cli.py` | `logad data`, `logad parse`, one command per detector family, `logad score LOGFILE` (a ranked CSV of blocks with the reason, formula-safe cells), `logad summary` |
 
 ```mermaid
 flowchart LR
@@ -83,6 +84,7 @@ flowchart LR
 | 6 | PyTorch CPU only, installed through a uv cache on D: | No GPU here, and the C: drive is nearly full |
 | 7 | Parquet for parsed lines and blocks | 11 million rows load in seconds instead of re-parsing a 1.5 GB text file |
 | 8 | Python 3.12, uv, ruff, mypy, pytest, GitHub Actions with Gitleaks and Semgrep | Same setup as the other repos |
+| 9 | No sealed holdout at the end (day 11). The test part was scored every day from day 4 to report results, so `logad holdout` was dropped; `logad summary` picks on validation only and the README says what was seen | Scoring test "once" after looking at it for a week would only look careful. Saying so is more useful than a number that pretends otherwise |
 
 ## Threat model (STRIDE)
 
@@ -115,4 +117,4 @@ The log and the zip come from the internet and are treated as untrusted, as a re
 | 8 | Small LSTM next-event model on CPU against the n-gram |
 | 9 | Error analysis: failing blocks every method misses, by template; time split against random split, and against training blocks cut off at the validation start |
 | 10 | `logad` CLI (score a new log, ranked CSV with reasons), saved models with hash checks, CI on a synthetic log |
-| 11 | Holdout scored once; final README with results and limitations |
+| 11 | Final table and pick on validation (`logad summary`), final README with results and limitations; no sealed holdout (decision 9) |
