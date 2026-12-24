@@ -61,6 +61,21 @@ def write_parsed(folder: Path) -> None:
     )
     parse.write(blocks, folder / "blocks.parquet")
     parse.write(templates, folder / "templates.parquet")
+    write_events(folder, [(10, 3, 0), (11, 1, 1), (12, 2, 0), (10, 5, 1)])
+
+
+def write_events(folder: Path, rows: list[tuple[int, int, int]]) -> None:
+    """(block, time in s, template) per line, in log order."""
+    events = pa.table(
+        {
+            "line": pa.array(range(len(rows)), pa.int64()),
+            "block": pa.array([r[0] for r in rows], pa.int64()),
+            "time": pa.array([r[1] for r in rows], pa.int64()).cast(pa.timestamp("s")).cast(pa.timestamp("ms")),
+            "template": pa.array([r[2] for r in rows], pa.int32()),
+        },
+        schema=parse.EVENTS,
+    )
+    parse.write(events, folder / "events.parquet")
 
 
 def test_load_leaves_out_unlabelled_blocks(tmp_path: Path) -> None:
@@ -76,3 +91,30 @@ def test_load_leaves_out_unlabelled_blocks(tmp_path: Path) -> None:
 def test_load_before_parse(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         dataset.load(tmp_path)
+
+
+def test_times_follow_load_order(tmp_path: Path) -> None:
+    write_parsed(tmp_path)
+    # Block 10 has lines 0 and 3; block 11 is unlabelled and left out, as load() leaves it out.
+    assert dataset.times(tmp_path).to_pylist() == [[3000, 5000], [2000]]
+
+
+def test_times_with_a_block_missing_from_events(tmp_path: Path) -> None:
+    write_parsed(tmp_path)
+    write_events(tmp_path, [(10, 3, 0), (10, 5, 1)])
+    with pytest.raises(DatasetError, match="1 blocks have no events"):
+        dataset.times(tmp_path)
+
+
+def test_times_with_no_events_at_all(tmp_path: Path) -> None:
+    write_parsed(tmp_path)
+    write_events(tmp_path, [])
+    with pytest.raises(DatasetError, match="2 blocks have no events"):
+        dataset.times(tmp_path)
+
+
+def test_times_from_another_parse(tmp_path: Path) -> None:
+    write_parsed(tmp_path)
+    write_events(tmp_path, [(10, 3, 1), (12, 2, 0), (10, 5, 1)])
+    with pytest.raises(DatasetError, match="don't match"):
+        dataset.times(tmp_path)

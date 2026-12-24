@@ -107,3 +107,16 @@ def test_shorter_stays_in_range(n: int) -> None:
 def test_no_training_blocks() -> None:
     with pytest.raises(ModelError, match="no training events"):
         NGram.fit(Blocks.from_lists([]), n=2)
+
+
+def test_a_cut_off_block_teaches_no_end() -> None:
+    # The second block was cut off after "allocate": it didn't end there, so it adds no end marker.
+    model = NGram.fit(Blocks.from_lists([[1, 2, 5], [1]]), n=2, ended=np.array([True, False]))
+    assert model.counts[(1,)] == {2: 1}
+    assert model.counts[(5,)] == {END: 1}
+    assert model.counts[()][END] == 1
+
+
+def test_ended_flags_must_match_the_blocks() -> None:
+    with pytest.raises(ModelError, match="1 ended flags for 2 blocks"):
+        NGram.fit(Blocks.from_lists([[1], [2]]), n=2, ended=np.array([True]))

@@ -105,3 +105,28 @@ A normal twin is a normal training block with exactly the same event counts, or 
 - **PCA's misses are one kind of block.** 58 of its 61 have the same set of templates: the full write, a re-replication, a delete and "added to invalidSet". Only 1 normal training block has that set. Each line on its own is common, so the block lands close to normal in TF-IDF space.
 - **The n-gram's misses are small groups.** 7 contain "Unexpected error trying to delete block", a set no normal training block has; 4 have the set PCA misses; 4 have a set shared by 713 normal training blocks (written, replicated, deleted), so the difference is in the order or the counts.
 - **Copy count settles the baselines' gap.** Every miss by a learned model has 3 "Received" lines. The 463 the rare-template baseline misses have none, and no learned model misses those.
+
+## How much the split matters (day 9)
+
+`logad leakage` trains and scores four detectors three ways. The n-gram keeps n = 8 in all three, so only the split changes.
+
+- **Time split:** the split every result above uses.
+- **Random split:** blocks shuffled before the 60/20/20 cut, as many HDFS papers do.
+- **Cut at validation start:** the time split, but each training block keeps only the lines logged before validation starts (2008-11-11 04:17:27). Blocks are split by their first line, so a long block can start in training and keep logging into the validation and test hours. At the cut, 72,124 of the 345,037 training blocks (21%) are still running, and 430,403 training events (5.9%) come after it. Blocks still running get no n-gram end marker. Validation and test are the same as in the time split.
+
+| Detector | Time split | Random split | Cut at validation start |
+|---|---|---|---|
+| grep rule | 0.495 (0.469-0.519) | 0.060 (0.057-0.063) | 0.495 |
+| rare template | 0.714 (0.692-0.734) | 0.795 (0.780-0.808) | 0.714 |
+| PCA on TF-IDF | 0.957 (0.946-0.968) | 0.969 (0.960-0.977) | 0.988 (0.980-0.993) |
+| n-gram surprise, n = 8 | 0.968 (0.960-0.974) | 0.977 (0.973-0.981) | 0.928 (0.914-0.941) |
+
+Test PR-AUC with 95% intervals. The random split's test part is 2.92% failing against 1.46% for the time split, so a random ranking scores about twice as high there. Recall at 20 alerts per 1,000 can't be compared across the two: with 29 failures per 1,000, 20 alerts catch at most 68%.
+
+- **A random split mostly hides drift.** The grep rule drops from 0.495 to 0.060. The "serving" exceptions that hit normal blocks early in the log land in the test part too once blocks are shuffled. The learned models gain about 0.01 PR-AUC, and their intervals overlap with the time split's.
+- **Training on lines from later hours moved the two models in opposite directions.** Most lines lost to the cut are the late "Deleting block" (207,505) and "added to invalidSet" (206,167) lines. Normal training blocks with a re-replication ("ask ... to replicate") drop from 918 to 144.
+- **PCA gets better without them: 0.957 to 0.988, and the intervals don't overlap.** The blocks PCA missed on day 9 were writes that got re-replicated and then deleted. With fewer normal examples of that pattern left in training, PCA flags it. Its validation threshold now gives 2,170 alerts at recall 100% and precision 77.4%, against 1,623 alerts at 96.4% and 99.7% before.
+- **The n-gram gets worse: 0.968 to 0.928, and the intervals don't overlap.** 71,238 normal training blocks lose their endings, so more normal endings in the test part are new to it. The day 7 figure of 0.968 relied on lines a model trained at the cut couldn't have seen.
+- **The baselines don't move.** The grep rule learns nothing, and the rare template's test scores come out the same to every digit (0.714).
+
+A detector that runs in production is trained on what has been logged so far, so the cut column is the honest one. Which way it moves a score depends on the model, so it has to be measured, not assumed.

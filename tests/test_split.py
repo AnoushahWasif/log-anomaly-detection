@@ -1,7 +1,8 @@
 import numpy as np
 import pytest
 
-from logad.split import FRACTIONS, Split, SplitError, by_random, by_time, describe
+from logad.dataset import Blocks
+from logad.split import FRACTIONS, Split, SplitError, by_random, by_time, cut_off, describe
 
 
 def assert_partition(split: Split, n: int) -> None:
@@ -126,3 +127,40 @@ def test_describe() -> None:
     assert lines[1].split() == ["train", "6", "1", "16.67%", "2008-11-09", "20:35:18", "2008-11-09", "20:35:18"]
     assert lines[2].split()[:4] == ["valid", "2", "2", "100.00%"]
     assert lines[3].split()[:4] == ["test", "2", "0", "0.00%"]
+
+
+def test_cut_off_keeps_events_before_the_cut() -> None:
+    blocks = Blocks.from_lists([[0, 1, 2], [3, 4], [5]])
+    times = np.array([1, 2, 9, 3, 4, 4])
+    kept, ended = cut_off(blocks, times, cut=5)
+    assert (kept.ids.tolist(), kept.starts.tolist()) == ([0, 1, 3, 4, 5], [0, 2, 4, 5])
+    assert ended.tolist() == [False, True, True]
+
+
+def test_cut_off_stops_at_the_first_late_event() -> None:
+    # A time out of order after a late one doesn't bring back the events behind it.
+    kept, ended = cut_off(Blocks.from_lists([[0, 1, 2]]), np.array([1, 7, 2]), cut=5)
+    assert kept.ids.tolist() == [0]
+    assert ended.tolist() == [False]
+
+
+def test_cut_off_with_nothing_late() -> None:
+    blocks = Blocks.from_lists([[0, 1], [2]])
+    kept, ended = cut_off(blocks, np.array([1, 2, 3]), cut=10)
+    assert kept.ids.tolist() == [0, 1, 2]
+    assert ended.tolist() == [True, True]
+
+
+def test_cut_off_with_no_blocks() -> None:
+    kept, ended = cut_off(Blocks.from_lists([]), np.array([], dtype=np.int64), cut=10)
+    assert (len(kept), ended.tolist()) == (0, [])
+
+
+def test_cut_off_refuses_a_block_that_starts_after_the_cut() -> None:
+    with pytest.raises(SplitError, match="1 blocks start after the cut"):
+        cut_off(Blocks.from_lists([[0], [1, 2]]), np.array([1, 6, 7]), cut=5)
+
+
+def test_cut_off_needs_one_time_per_event() -> None:
+    with pytest.raises(SplitError, match="2 event times for 3 events"):
+        cut_off(Blocks.from_lists([[0, 1, 2]]), np.array([1, 2]), cut=5)

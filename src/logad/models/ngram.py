@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Self
 
 import numpy as np
+import numpy.typing as npt
 
 from logad import store
 from logad.dataset import Blocks, Scores
@@ -52,13 +53,19 @@ class NGram:
         self._totals = {ctx: sum(c.values()) for ctx, c in counts.items()}
 
     @classmethod
-    def fit(cls, blocks: Blocks, n: int) -> Self:
+    def fit(cls, blocks: Blocks, n: int, ended: npt.NDArray[np.bool_] | None = None) -> Self:
+        """ended marks blocks that really finished; the rest (cut off mid-way) get no end marker."""
         if n < 1:
             raise ModelError(f"n must be at least 1, not {n}")
+        if ended is None:
+            ended = np.ones(len(blocks), dtype=np.bool_)
+        if len(ended) != len(blocks):
+            raise ModelError(f"{len(ended)} ended flags for {len(blocks)} blocks")
         counts: dict[Context, Counter[int]] = {}
         ids = blocks.ids.tolist()
-        for start, end in zip(blocks.starts[:-1].tolist(), blocks.starts[1:].tolist(), strict=True):
-            padded = [START] * (n - 1) + ids[start:end] + [END]
+        bounds = zip(blocks.starts[:-1].tolist(), blocks.starts[1:].tolist(), ended.tolist(), strict=True)
+        for start, end, done in bounds:
+            padded = [START] * (n - 1) + ids[start:end] + ([END] if done else [])
             for i in range(n - 1, len(padded)):
                 event = padded[i]
                 for length in range(n):
