@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 
 from logad import summary
+from logad.cli import main
 from logad.summary import SummaryError
 
 RUN = {"data_sha256": "abc", "split": {"by": "first-seen time", "fractions": [0.6, 0.2, 0.2]}}
@@ -177,6 +178,18 @@ def test_an_unknown_detector_is_not_guessed(folder: Path) -> None:
     write(folder, "lstm", {"run": RUN, "results": {"transformer": found(0.9, 0.9)}})
     with pytest.raises(SummaryError, match="don't know what 'transformer' was trained on"):
         summary.load(folder)
+
+
+def test_cli_prints_the_table_and_the_pick(folder: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["summary", "--results", str(folder)]) == 0
+    out = capsys.readouterr().out
+    assert "| n-gram surprise (n=8) | normal training blocks | 0.990 |" in out
+    assert out.rstrip().endswith("(0.970).")
+
+
+def test_cli_reports_a_bad_folder(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["summary", "--results", str(tmp_path / "nowhere")]) == 2
+    assert "baselines.json is missing; run logad baselines first" in capsys.readouterr().err
 
 
 def test_the_committed_results_agree_with_themselves() -> None:
