@@ -95,6 +95,12 @@ The two numbers disagree because grouping accuracy counts every line of a merged
 - **Not tuned away.** A rule that never wildcards a plain word would separate "terminating" from "Interrupted", but on SSH or CloudTrail logs it would make one template per username. Changing settings until we match Loghub's answer would fit the parser to its own checker. So the parse stays standard Drain and this section records its cost.
 
 
+### Matching a new log (day 10)
+
+A model only understands the template ids it was trained on, and running Drain again on a new log would number its templates differently. So `logad score` doesn't run Drain. It matches each line to the saved template table: the same masking, the same number of tokens, and every fixed token equal, with the most specific template winning. A line that fits none gets an "unseen" id, which the n-gram scores as the most surprising step. `logad sequence` saves the table next to the n-gram model, and its SHA-256 goes into `results/sequence.json`.
+
+Matching the whole HDFS log this way gives the same template id as the full parse for all 11,175,629 lines, and no line goes unmatched (250 s).
+
 ## Split (day 4)
 
 `logad split` orders the 575,061 blocks by the time of their first line and cuts them 60/20/20 by count. Blocks that start in the same second stay on one side of a cut; that moved the two cuts by 1 and 2 blocks. Every validation block starts after every training block, and every test block after every validation block.
