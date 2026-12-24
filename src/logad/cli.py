@@ -23,6 +23,7 @@ from logad import (
     score,
     split,
     store,
+    summary,
     templates,
 )
 from logad.features import Vocabulary
@@ -147,6 +148,7 @@ def parser() -> argparse.ArgumentParser:
         "--rounds", type=int, default=evaluate.ROUNDS, help=f"bootstrap rounds (default {evaluate.ROUNDS})"
     )
     _score_parser(commands)
+    _summary_parser(commands)
     miss = commands.add_parser("errors", help="what the saved models miss on test, and whether anything could catch it")
     miss.add_argument(
         "--parsed", type=Path, default=PARSED, metavar="DIR", help=f"logad parse output (default {PARSED})"
@@ -176,6 +178,17 @@ def _score_parser(commands: Any) -> None:
     )
 
 
+def _summary_parser(commands: Any) -> None:
+    final = commands.add_parser("summary", help="every detector in one table, and the pick made on validation only")
+    final.add_argument(
+        "--results",
+        type=Path,
+        default=RESULTS,
+        metavar="DIR",
+        help=f"where the other commands wrote their results (default {RESULTS})",
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = parser().parse_args(argv)
     commands: dict[str, Callable[[], int]] = {
@@ -189,6 +202,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "supervised": lambda: _supervised(args.parsed, args.out / "supervised.json", args.models, args.rounds),
         "sequence": lambda: _sequence(args.parsed, args.out / "sequence.json", args.models, args.rounds, args.max_n),
         "errors": lambda: _errors(args.parsed, args.results),
+        "summary": lambda: _summary(args.results),
         "score": lambda: _score(args.log, args.results, args.out),
         "leakage": lambda: _leakage(args.parsed, args.out / "leakage.json", args.rounds),
         "lstm": lambda: _lstm(args.parsed, args.out / "lstm.json", args.models, args.rounds, args.epochs),
@@ -585,6 +599,21 @@ def _errors(parsed: Path, folder: Path) -> int:
         print(f"  {name:<14}{row['missed']:>7,}{row['no_copies']:>11,}{row['three_copies']:>10,}{twin:>13,}")
     print(f"Missed by all of {', '.join(errors.MODELS)}: {found['missed_by_all_models']:,}")
     print(f"Saved to {folder / 'errors.json'}")
+    return OK
+
+
+def _summary(folder: Path) -> int:
+    try:
+        rows = summary.load(folder)
+        said = summary.verdict(rows)
+    except summary.SummaryError as e:
+        print(f"logad: {e}", file=sys.stderr)
+        return USAGE
+    except OSError as e:
+        print(f"logad: can't read {folder}: {e.strerror or e}", file=sys.stderr)
+        return USAGE
+    print(summary.markdown(rows))
+    print(said)
     return OK
 
 
