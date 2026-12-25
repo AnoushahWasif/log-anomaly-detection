@@ -171,3 +171,21 @@ def test_the_context_length_shows_a_back_off() -> None:
 def test_partial_flags_must_match_the_blocks() -> None:
     with pytest.raises(ModelError, match="1 partial flags for 2 blocks"):
         NGram.fit(NORMAL, n=2).worst(Blocks.from_lists([[1], [2]]), partial=np.array([True]))
+
+
+def test_repeated_blocks_count_once_each() -> None:
+    """Distinct sequences are fitted and scored once; the counts and row order must not show it."""
+    blocks = Blocks.from_lists([[1, 2], [3], [1, 2], [1, 2], [3]])
+    ended = np.array([True, True, False, True, True])
+    model = NGram.fit(blocks, 2, ended)
+    assert model.counts[()] == {1: 3, 2: 3, END: 4, 3: 2}
+    assert model.counts[(2,)] == {END: 2}  # the cut-off copy teaches no end
+    _, surprise = model.score(blocks)
+    one_by_one = [model.score(Blocks.from_lists([b]))[1][0] for b in ([1, 2], [3], [1, 2], [1, 2], [3])]
+    assert surprise.tolist() == one_by_one
+
+
+def test_scoring_no_blocks() -> None:
+    model = NGram.fit(Blocks.from_lists([[1]]), 2)
+    rank, surprise = model.score(Blocks.from_lists([]))
+    assert len(rank) == len(surprise) == 0

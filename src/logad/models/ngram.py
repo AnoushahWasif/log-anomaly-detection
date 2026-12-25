@@ -16,8 +16,10 @@ Counts for the longest n also hold every shorter n, so one fit serves every n up
 """
 
 import math
-from collections import Counter
+from collections import Counter, defaultdict
+from collections.abc import Iterator
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import Self
 
@@ -75,16 +77,17 @@ class NGram:
             ended = np.ones(len(blocks), dtype=np.bool_)
         if len(ended) != len(blocks):
             raise ModelError(f"{len(ended)} ended flags for {len(blocks)} blocks")
-        counts: dict[Context, Counter[int]] = {}
-        ids = blocks.ids.tolist()
-        bounds = zip(blocks.starts[:-1].tolist(), blocks.starts[1:].tolist(), ended.tolist(), strict=True)
-        for start, end, done in bounds:
-            padded = [START] * (n - 1) + ids[start:end] + ([END] if done else [])
+        # Many blocks log exactly the same events, so each distinct sequence is counted once, by its weight.
+        # A Counter keeps first-seen order, so the counts and the saved file match a block-by-block pass.
+        distinct = Counter(zip(_sequences(blocks), ended.tolist(), strict=True))
+        counts: defaultdict[Context, Counter[int]] = defaultdict(Counter)
+        for (events, done), weight in distinct.items():
+            padded = (START,) * (n - 1) + events + ((END,) if done else ())
             for i in range(n - 1, len(padded)):
                 event = padded[i]
                 for length in range(n):
-                    counts.setdefault(tuple(padded[i - length : i]), Counter())[event] += 1
-        return cls(n, counts)
+                    counts[padded[i - length : i]][event] += weight
+        return cls(n, dict(counts))
 
     def shorter(self, n: int) -> Self:
         """The same model with contexts cut to n - 1 events: identical to fitting with n."""
@@ -96,17 +99,17 @@ class NGram:
 
     def score(self, blocks: Blocks) -> tuple[Scores, Scores]:
         """Worst rank and worst surprise in each block."""
-        worst_rank, worst_surprise = np.empty(len(blocks)), np.empty(len(blocks))
-        ids = blocks.ids.tolist()
-        bounds = zip(blocks.starts[:-1].tolist(), blocks.starts[1:].tolist(), strict=True)
-        for b, (start, end) in enumerate(bounds):
-            padded = [START] * (self.n - 1) + ids[start:end] + [END]
+        row: dict[Context, int] = {}
+        rows = np.array([row.setdefault(events, len(row)) for events in _sequences(blocks)], dtype=np.intp)
+        worst_rank, worst_surprise = np.empty(len(row)), np.empty(len(row))
+        for b, events in enumerate(row):
+            padded = (START,) * (self.n - 1) + events + (END,)
             rank, surprise = 0, 0.0
             for i in range(self.n - 1, len(padded)):
-                r, s = self._event(tuple(padded[i - self.n + 1 : i]), padded[i])
+                r, s = self._event(padded[i - self.n + 1 : i], padded[i])
                 rank, surprise = max(rank, r), max(surprise, s)
             worst_rank[b], worst_surprise[b] = rank, surprise
-        return worst_rank, worst_surprise
+        return worst_rank[rows], worst_surprise[rows]
 
     def opening(self) -> set[int]:
         """Events that begin a normal training block. Empty for n = 1, which keeps no start context."""
@@ -184,3 +187,9 @@ class NGram:
         ):
             counts.setdefault(tuple(row[:length]), Counter())[event] = count
         return cls(int(saved["n"]), counts)
+
+
+def _sequences(blocks: Blocks) -> Iterator[Context]:
+    ids = blocks.ids.tolist()
+    for start, end in pairwise(blocks.starts.tolist()):
+        yield tuple(ids[start:end])
