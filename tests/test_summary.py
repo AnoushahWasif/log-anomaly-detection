@@ -1,5 +1,6 @@
 import json
 import re
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,7 @@ DETECTORS = {
     "unsupervised": {"PCA tf-idf": found(0.86, 0.96)},
     "supervised": {"boosting": found(1.0, 1.0)},
     "sequence": {"n-gram surprise (n=8)": found(0.99, 0.97)},
+    "unlabelled": {"PCA-filtered n-gram (n=2)": found(0.97, 0.965)},
     "lstm": {"LSTM surprise": found(0.96, 0.91)},
 }
 
@@ -56,49 +58,50 @@ def test_one_row_per_detector_in_file_order(folder: Path) -> None:
         "PCA tf-idf",
         "boosting",
         "n-gram surprise (n=8)",
+        "PCA-filtered n-gram (n=2)",
         "LSTM surprise",
     ]
-    assert [row.label_free for row in rows] == [True, True, False, True, True]
+    assert [row.label_free for row in rows] == [True, True, False, False, True, False]
     assert rows[3].test_interval == pytest.approx((0.96, 0.98))
     assert all(row.cut_pr_auc is None for row in rows)
 
 
-def test_the_pick_ignores_test_and_labelled_detectors(folder: Path) -> None:
-    rows = summary.load(folder)
-    # boosting is best everywhere but needs labels; PCA is best label-free on test but not on validation.
-    assert summary.pick(rows).detector == "n-gram surprise (n=8)"
-    assert summary.best_on_test(rows).detector == "n-gram surprise (n=8)"
-    assert "Test agrees" in summary.verdict(rows)
+def test_one_pick_per_group_and_none_for_labelled_detectors(folder: Path) -> None:
+    write(folder, "unsupervised", {"run": RUN, "results": {"PCA tf-idf": found(0.86, 0.9)}})
+    assert summary.verdict(summary.load(folder)).splitlines() == [
+        "With no labels in training, validation picks PCA-filtered n-gram (n=2) (0.970). Test agrees (0.965).",
+        "Trained on known-normal blocks, validation picks n-gram surprise (n=8) (0.990). Test agrees (0.970).",
+    ]
 
 
 def test_verdict_says_when_test_disagrees(folder: Path) -> None:
-    write(folder, "unsupervised", {"run": RUN, "results": {"PCA tf-idf": found(0.86, 0.99)}})
-    said = summary.verdict(summary.load(folder))
-    assert "Test disagrees: PCA tf-idf scores 0.990 there, against 0.970 for the pick." in said
+    write(folder, "unsupervised", {"run": RUN, "results": {"PCA tf-idf": found(0.86, 0.98)}})
+    said = summary.verdict(summary.load(folder)).splitlines()[0]
+    assert said.endswith("Test disagrees: PCA tf-idf scores 0.980 there, against 0.965 for the pick.")
 
 
 def test_verdict_names_a_better_detector_at_the_cut(folder: Path) -> None:
-    write(folder, "leakage", leakage({"grep rule": 0.5, "PCA tf-idf": 0.988, "n-gram surprise (n=8)": 0.928}))
+    write(folder, "leakage", leakage({"PCA tf-idf": 0.988, "PCA-filtered n-gram (n=2)": 0.93}))
     rows = summary.load(folder)
-    assert rows[1].cut_pr_auc == 0.988
-    assert rows[2].cut_pr_auc is None
-    assert summary.verdict(rows).endswith("Trained at the cut, PCA tf-idf does better: 0.988 against 0.928.")
+    assert (rows[1].cut_pr_auc, rows[2].cut_pr_auc) == (0.988, None)
+    said = summary.verdict(rows).splitlines()[0]
+    assert said.endswith("Trained at the cut, PCA tf-idf does better: 0.988 against 0.930.")
 
 
 def test_verdict_is_quiet_about_the_cut_when_the_pick_wins_there(folder: Path) -> None:
-    write(folder, "leakage", leakage({"PCA tf-idf": 0.9, "n-gram surprise (n=8)": 0.95}))
+    write(folder, "leakage", leakage({"PCA tf-idf": 0.9, "PCA-filtered n-gram (n=2)": 0.95}))
     assert "cut" not in summary.verdict(summary.load(folder))
 
 
+def test_the_cut_is_compared_within_a_group(folder: Path) -> None:
+    write(folder, "leakage", leakage({"PCA tf-idf": 0.99, "n-gram surprise (n=8)": 0.93}))
+    assert "cut" not in summary.verdict(summary.load(folder)).splitlines()[1]
+
+
 def test_ties_keep_table_order(folder: Path) -> None:
-    write(folder, "lstm", {"run": RUN, "results": {"LSTM surprise": found(0.99, 0.5)}})
-    assert summary.pick(summary.load(folder)).detector == "n-gram surprise (n=8)"
-
-
-def test_only_labelled_detectors_is_an_error(folder: Path) -> None:
-    rows = [row for row in summary.load(folder) if not row.label_free]
-    with pytest.raises(SummaryError, match="every detector here needs labels"):
-        summary.pick(rows)
+    rows = [row for row in summary.load(folder) if row.detector in {"n-gram surprise (n=8)", "LSTM surprise"}]
+    tied = [replace(row, valid_pr_auc=0.9) for row in rows]
+    assert summary.pick(tied).detector == "n-gram surprise (n=8)"
 
 
 def test_markdown_table(folder: Path) -> None:
@@ -183,8 +186,8 @@ def test_an_unknown_detector_is_not_guessed(folder: Path) -> None:
 def test_cli_prints_the_table_and_the_pick(folder: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["summary", "--results", str(folder)]) == 0
     out = capsys.readouterr().out
-    assert "| n-gram surprise (n=8) | normal training blocks | 0.990 |" in out
-    assert out.rstrip().endswith("(0.970).")
+    assert "| n-gram surprise (n=8) | known-normal training blocks | 0.990 |" in out
+    assert out.rstrip().endswith("Test agrees (0.970).")
 
 
 def test_cli_reports_a_bad_folder(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -193,7 +196,8 @@ def test_cli_reports_a_bad_folder(tmp_path: Path, capsys: pytest.CaptureFixture[
 
 
 def test_the_committed_results_agree_with_themselves() -> None:
-    """The real results files: same data and split, every detector known, and the pick as reported."""
+    """The real results files: same data and split, every detector known, and the picks as reported."""
     rows = summary.load(Path(__file__).parents[1] / "results")
-    assert len(rows) == 12
-    assert summary.pick(rows).detector == "n-gram surprise (n=8)"
+    assert len(rows) == 14
+    assert summary.pick([row for row in rows if row.label_free]).detector == "PCA-filtered n-gram (n=2)"
+    assert summary.pick([row for row in rows if row.trained_on == summary.NORMAL]).detector == "n-gram surprise (n=8)"
