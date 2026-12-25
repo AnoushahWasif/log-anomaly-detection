@@ -16,12 +16,13 @@ from typing import Any
 import numpy as np
 import pyarrow as pa
 
-from logad import results, split
+from logad import results, split, unlabelled
 from logad.dataset import Blocks, Dataset, Labels
 from logad.features import Vocabulary
 from logad.models import baselines, ngram, pca
 
 N = 8  # the n-gram length day 7 chose on the time split's validation part; kept fixed so only the split changes
+FILTERED_N = 2  # the same for the n-gram trained on the blocks PCA doesn't flag
 SETUPS = ("time split", "random split", "time split, cut at validation start")
 
 
@@ -31,7 +32,7 @@ def run(data: Dataset, times: Any, rounds: int) -> dict[str, Any]:
     found: dict[str, Any] = {}
     for setup in SETUPS:
         parts = split.by_random(len(data.label)) if setup == "random split" else by_time
-        train, train_labels = data.part(parts.train)
+        train, _ = data.part(parts.train)
         ended = np.ones(len(train), dtype=np.bool_)
         if setup.endswith("cut at validation start"):
             cut = int(data.first[parts.valid].min().astype("datetime64[ms]").astype(np.int64))
@@ -43,20 +44,21 @@ def run(data: Dataset, times: Any, rounds: int) -> dict[str, Any]:
                 "still_running": int((~ended).sum()),
             },
             "test_failing_share": float(data.label[parts.test].mean()),
-            "detectors": _detectors(data, train, _normal(train, train_labels, ended), parts, rounds),
+            "detectors": _detectors(data, train, ended, parts, rounds),
         }
     return found
 
 
-def _detectors(
-    data: Dataset, train: Blocks, normal: tuple[Blocks, Labels], parts: split.Split, rounds: int
-) -> dict[str, Any]:
-    """The label-free models learn from every training block, the n-gram from the normal ones only."""
+def _detectors(data: Dataset, train: Blocks, ended: Labels, parts: split.Split, rounds: int) -> dict[str, Any]:
+    """Only the plain n-gram uses training labels, to learn from the normal blocks alone."""
     valid, test = data.part(parts.valid), data.part(parts.test)
+    failing = data.label[parts.train]
     rare = baselines.RareTemplate.fit(train)
     vocab = Vocabulary.fit(train)
     plane = pca.PCA.fit(vocab.tfidf(train))
-    order = ngram.NGram.fit(normal[0], N, ended=normal[1])
+    order = ngram.NGram.fit(train.keep(~failing), N, ended=ended[~failing])
+    kept = unlabelled.unflagged(train)
+    filtered = ngram.NGram.fit(train.keep(kept), FILTERED_N, ended=ended[kept])
     return {
         "grep rule": results.summarize(
             (baselines.grep_rule(valid[0], data.templates), valid[1]),
@@ -75,12 +77,7 @@ def _detectors(
         f"n-gram surprise (n={N})": results.summarize(
             (order.score(valid[0])[1], valid[1]), (order.score(test[0])[1], test[1]), rounds=rounds
         ),
+        f"PCA-filtered n-gram (n={FILTERED_N})": results.summarize(
+            (filtered.score(valid[0])[1], valid[1]), (filtered.score(test[0])[1], test[1]), rounds=rounds
+        ),
     }
-
-
-def _normal(train: Blocks, labels: Labels, ended: Labels) -> tuple[Blocks, Labels]:
-    """The normal training blocks and which of them had ended."""
-    ids = train.ids.tolist()
-    bounds = zip(train.starts[:-1].tolist(), train.starts[1:].tolist(), strict=True)
-    kept = [ids[a:b] for (a, b), bad in zip(bounds, labels.tolist(), strict=True) if not bad]
-    return Blocks.from_lists(kept), ended[~labels]

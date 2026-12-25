@@ -1,7 +1,8 @@
 """One table of every detector, built from the results files the other commands saved.
 
-The detector to use is picked on validation PR-AUC only, among the ones that need no labels. Test isn't
-looked at for the pick, so whether test agrees with it is a fair check.
+Detectors fall into three groups by what training needs: no labels, blocks known to be normal, or a label for
+every block. One is picked from each of the first two, on validation PR-AUC only. Test isn't looked at for the
+pick, so whether test agrees with it is a fair check.
 """
 
 import json
@@ -9,22 +10,30 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-FILES = ("baselines", "unsupervised", "supervised", "sequence", "lstm")
+FILES = ("baselines", "unsupervised", "supervised", "sequence", "unlabelled", "lstm")
 BUDGET = "20"  # alerts per 1,000 blocks: the smallest budget that can catch every failing test block
 CUT = "time split, cut at validation start"
 
-# By name prefix, what each detector learned from. Only "training labels" uses the labels.
-TRAINED_ON = (
-    ("grep rule", "nothing: three fixed words"),
-    ("rare template", "training blocks, no labels"),
-    ("PCA ", "training blocks, no labels"),
-    ("forest ", "training blocks, no labels"),
-    ("n-gram ", "normal training blocks"),
-    ("LSTM ", "normal training blocks"),
-    ("logistic", "training labels"),
-    ("boosting", "training labels"),
+# By name prefix, what each detector learned from. Finding the normal blocks takes labels too.
+NOTHING, UNLABELLED, FILTERED = (
+    "nothing: three fixed words",
+    "training blocks, no labels",
+    "blocks PCA doesn't flag, no labels",
 )
-LABELS = "training labels"
+NORMAL, LABELS = "known-normal training blocks", "training labels"
+NO_LABELS = (NOTHING, UNLABELLED, FILTERED)
+TRAINED_ON = (
+    ("grep rule", NOTHING),
+    ("rare template", UNLABELLED),
+    ("PCA ", UNLABELLED),
+    ("forest ", UNLABELLED),
+    ("n-gram ", NORMAL),
+    ("unfiltered n-gram ", UNLABELLED),
+    ("PCA-filtered n-gram ", FILTERED),
+    ("LSTM ", NORMAL),
+    ("logistic", LABELS),
+    ("boosting", LABELS),
+)
 
 
 class SummaryError(ValueError):
@@ -44,7 +53,7 @@ class Row:
 
     @property
     def label_free(self) -> bool:
-        return self.trained_on != LABELS
+        return self.trained_on in NO_LABELS
 
 
 def load(folder: Path) -> list[Row]:
@@ -78,15 +87,8 @@ def load(folder: Path) -> list[Row]:
 
 
 def pick(rows: list[Row]) -> Row:
-    """The label-free detector with the best validation PR-AUC. Ties keep table order."""
-    free = [row for row in rows if row.label_free]
-    if not free:
-        raise SummaryError("every detector here needs labels; nothing to pick")
-    return max(free, key=lambda row: row.valid_pr_auc)
-
-
-def best_on_test(rows: list[Row]) -> Row:
-    return max((row for row in rows if row.label_free), key=lambda row: row.test_pr_auc)
+    """The best validation PR-AUC. Ties keep table order."""
+    return max(rows, key=lambda row: row.valid_pr_auc)
 
 
 def markdown(rows: list[Row]) -> str:
@@ -106,24 +108,40 @@ def markdown(rows: list[Row]) -> str:
 
 
 def verdict(rows: list[Row]) -> str:
-    chosen, test = pick(rows), best_on_test(rows)
-    said = f"Picked on validation, without labels: {chosen.detector} ({chosen.valid_pr_auc:.3f})."
+    groups = (
+        ("With no labels in training", [row for row in rows if row.label_free]),
+        ("Trained on known-normal blocks", [row for row in rows if row.trained_on == NORMAL]),
+    )
+    return "\n".join(_verdict(name, group) for name, group in groups if group)
+
+
+def _verdict(name: str, rows: list[Row]) -> str:
+    chosen, test = pick(rows), max(rows, key=lambda row: row.test_pr_auc)
+    said = f"{name}, validation picks {chosen.detector} ({chosen.valid_pr_auc:.3f})."
     if test is chosen:
-        said += f" Test agrees: it is also the best label-free detector there ({chosen.test_pr_auc:.3f})."
+        said += f" Test agrees ({chosen.test_pr_auc:.3f})."
     else:
         said += (
             f" Test disagrees: {test.detector} scores {test.test_pr_auc:.3f} there,"
             f" against {chosen.test_pr_auc:.3f} for the pick."
         )
-    cut = [row for row in rows if row.label_free and row.cut_pr_auc is not None]
     if chosen.cut_pr_auc is not None:
-        best = max(cut, key=lambda row: row.cut_pr_auc or 0.0)
+        best = max(rows, key=lambda row: row.cut_pr_auc or 0.0)
         if best is not chosen:
             said += (
                 f" Trained at the cut, {best.detector} does better: {best.cut_pr_auc:.3f}"
                 f" against {chosen.cut_pr_auc:.3f}."
             )
     return said
+
+
+def chosen_n(folder: Path) -> int:
+    """The n logad sequence settled on."""
+    settings = _get(_read(folder / "sequence.json"), "run", where="sequence")
+    try:
+        return int(settings["ngram"]["chosen_n"])
+    except (KeyError, TypeError, ValueError) as e:
+        raise SummaryError("sequence.json doesn't say which n was chosen; rerun logad sequence") from e
 
 
 def _read(path: Path) -> dict[str, Any]:

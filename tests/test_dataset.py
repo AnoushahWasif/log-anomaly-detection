@@ -118,3 +118,12 @@ def test_times_from_another_parse(tmp_path: Path) -> None:
     write_events(tmp_path, [(10, 3, 1), (12, 2, 0), (10, 5, 1)])
     with pytest.raises(DatasetError, match="don't match"):
         dataset.times(tmp_path)
+
+
+def test_keep_some_blocks() -> None:
+    blocks = Blocks.from_lists([[1, 2], [3], [4, 5, 6]])
+    kept = blocks.keep(np.array([True, False, True]))
+    assert (kept.ids.tolist(), kept.starts.tolist()) == ([1, 2, 4, 5, 6], [0, 2, 5])
+    assert len(blocks.keep(np.zeros(3, dtype=np.bool_))) == 0
+    with pytest.raises(DatasetError, match="2 keep flags for 3 blocks"):
+        blocks.keep(np.array([True, False]))

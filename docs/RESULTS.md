@@ -70,6 +70,8 @@ n is chosen on validation by PR-AUC, from one fit at n = 10: 0.872 at n = 1 (no 
 - **The false alarms are new normal orders.** 533 normal test blocks (0.47%) contain a step that never followed its context in any normal training block, against 117 on validation. The most common is a block that ends right after "addStoredBlock" (210 blocks). They are spread evenly across the test hours (0.2-0.6% of normal blocks in each band), so it isn't the log being cut off at its end. A model that knows order also flags orders it hasn't seen.
 - **The top-k rule throws away too much.** A rank can only take 21 values, so many blocks tie, and PR-AUC drops to 0.758. As an alarm rule (k = 9, no labels) it still catches 99.8% of test failures, at 75.5% precision.
 
+*Correction, 25 Dec 2026: "label-free threshold" above is about the threshold only. The n-gram trains on blocks known to be normal, which takes labels. What it does without them is under "The n-gram without labels" below.*
+
 ## LSTM next-event model (day 8)
 
 DeepLog's model: the previous 10 events go through an embedding (16), two LSTM layers (64) and a softmax over the next event, end marker included. It's trained on the same 333,879 normal training blocks as the n-gram, for 30 epochs on a laptop CPU. Those blocks hold only 33,661 distinct (window, next event) pairs, so it trains on each pair once, weighted by its count, which gives the same loss as every position. Training took 164 s in the recorded run (267 s in an earlier run with other work on the machine). Its settings are DeepLog's and weren't tuned; the n-gram's n was chosen on validation.
@@ -101,14 +103,14 @@ DeepLog's model: the previous 10 events go through an embedding (16), two LSTM l
 A normal twin is a normal training block with exactly the same event counts, or exactly the same event sequence, as the missed block. A miss with a twin can't be fixed by any model on these features.
 
 - **No miss is hopeless.** None of the missed blocks has a normal twin, by counts or by order, so each one differs from every normal training block somewhere. Every model's misses could in principle be caught.
-- **The four label-free models together miss nothing.** No failing test block gets past PCA, the forest, the n-gram and the LSTM all at once. The only big overlap is PCA and the LSTM (37 shared misses); the n-gram shares 7 with PCA, 8 with the LSTM and 3 with the forest.
+- **The four models that don't learn from failing blocks miss nothing together.** No failing test block gets past PCA, the forest, the n-gram and the LSTM all at once. The only big overlap is PCA and the LSTM (37 shared misses); the n-gram shares 7 with PCA, 8 with the LSTM and 3 with the forest.
 - **PCA's misses are one kind of block.** 58 of its 61 have the same set of templates: the full write, a re-replication, a delete and "added to invalidSet". Only 1 normal training block has that set. Each line on its own is common, so the block lands close to normal in TF-IDF space.
 - **The n-gram's misses are small groups.** 7 contain "Unexpected error trying to delete block", a set no normal training block has; 4 have the set PCA misses; 4 have a set shared by 713 normal training blocks (written, replicated, deleted), so the difference is in the order or the counts.
 - **Copy count settles the baselines' gap.** Every miss by a learned model has 3 "Received" lines. The 463 the rare-template baseline misses have none, and no learned model misses those.
 
 ## How much the split matters (day 9)
 
-`logad leakage` trains and scores four detectors three ways. The n-gram keeps n = 8 in all three, so only the split changes.
+`logad leakage` trains and scores five detectors three ways. The n-grams keep their n in all three, so only the split changes.
 
 - **Time split:** the split every result above uses.
 - **Random split:** blocks shuffled before the 60/20/20 cut, as many HDFS papers do.
@@ -120,10 +122,11 @@ A normal twin is a normal training block with exactly the same event counts, or 
 | rare template | 0.714 (0.692-0.734) | 0.795 (0.780-0.808) | 0.714 |
 | PCA on TF-IDF | 0.957 (0.946-0.968) | 0.969 (0.960-0.977) | 0.988 (0.980-0.993) |
 | n-gram surprise, n = 8 | 0.968 (0.960-0.974) | 0.977 (0.973-0.981) | 0.928 (0.914-0.941) |
+| PCA-filtered n-gram, n = 2 (added 25 Dec) | 0.976 (0.969-0.983) | 0.953 (0.945-0.961) | 0.976 (0.969-0.983) |
 
 Test PR-AUC with 95% intervals. The random split's test part is 2.92% failing against 1.46% for the time split, so a random ranking scores about twice as high there. Recall at 20 alerts per 1,000 can't be compared across the two: with 29 failures per 1,000, 20 alerts catch at most 68%.
 
-- **A random split mostly hides drift.** The grep rule drops from 0.495 to 0.060. The "serving" exceptions that hit normal blocks early in the log land in the test part too once blocks are shuffled. The learned models gain about 0.01 PR-AUC, and their intervals overlap with the time split's.
+- **A random split mostly hides drift.** The grep rule drops from 0.495 to 0.060. The "serving" exceptions that hit normal blocks early in the log land in the test part too once blocks are shuffled. PCA and the 8-event n-gram gain about 0.01 PR-AUC, and their intervals overlap with the time split's.
 - **Training on lines from later hours moved the two models in opposite directions.** Most lines lost to the cut are the late "Deleting block" (207,505) and "added to invalidSet" (206,167) lines. Normal training blocks with a re-replication ("ask ... to replicate") drop from 918 to 144.
 - **PCA gets better without them: 0.957 to 0.988, and the intervals don't overlap.** The blocks PCA missed on day 9 were writes that got re-replicated and then deleted. With fewer normal examples of that pattern left in training, PCA flags it. Its validation threshold now gives 2,170 alerts at recall 100% and precision 77.4%, against 1,623 alerts at 96.4% and 99.7% before.
 - **The n-gram gets worse: 0.968 to 0.928, and the intervals don't overlap.** 71,238 normal training blocks lose their endings, so more normal endings in the test part are new to it. The day 7 figure of 0.968 relied on lines a model trained at the cut couldn't have seen.
@@ -152,3 +155,26 @@ Run on the last 2,000,000 lines of HDFS_v1 (all from the test hours, 57 s), chec
 - **A file starts in the middle of many blocks.** 40% of the blocks here began before the first line. The first version flagged all 72,316 of them for opening with "Deleting block". Now a block whose first line never opens a normal training block is marked partial and judged on its later steps. That leaves 342 flags, nearly all real failures. Recall on these blocks is low because most of their failure lines came before the file started. Across the whole dataset, 11 blocks open with an unusual line on their own; all 11 are failures, and the partial rule can miss them.
 - **The reason says what the model checked.** When the line before was never seen in normal training either, the model falls back to no context at all, and the reason says the line was never logged in normal training instead of quoting a pair it never looked up.
 - **Cells are formula-safe.** The reason quotes template text, which comes from the log, so a cell starting with = + - @, a tab or a carriage return gets a leading apostrophe.
+
+## The n-gram without labels (25 Dec)
+
+The README first called the n-gram label-free. It isn't: `logad sequence` drops the 11,158 failing training blocks by their labels before it fits. `logad unlabelled` measures what happens without that step. n is chosen on validation each time.
+
+| Trained on | n | Validation PR-AUC | Test PR-AUC | Recall @ 20/1k | At the validation threshold |
+|---|---|---|---|---|---|
+| Known-normal blocks (day 7) | 8 | 0.989 | 0.968 (0.960-0.974) | 99.3% | 2,103 alerts, recall 98.6%, precision 78.7% |
+| Every block | 1 | 0.871 | 0.714 (0.692-0.734) | 72.4% | 1,704 alerts, recall 72.4%, precision 71.4% |
+| Blocks PCA doesn't flag | 2 | 0.973 | 0.976 (0.969-0.983) | 97.9% | 3,426 alerts, recall 99.8%, precision 48.9% |
+
+The filter is PCA on TF-IDF fitted on all training blocks, with its Q-statistic threshold. It drops 9,439 failing and 268 normal blocks, and lets 1,719 failing ones through.
+
+- **Unfiltered, the n-gram learns the failures as normal.** Its best n is 1, which ignores order and scores the same as the rarest template.
+- **It takes very few.** With a random share of the failing blocks left among the 333,879 normal ones (n = 8, mean of 3 draws):
+
+| Failing blocks left in | 0 | 11 | 112 | 558 | 1,116 | 2,790 | 11,158 |
+|---|---|---|---|---|---|---|---|
+| Validation PR-AUC | 0.989 | 0.984 | 0.969 | 0.916 | 0.877 | 0.800 | 0.618 |
+
+- **Filtered, a short memory works best.** Every n from 2 to 10 scores between 0.957 and 0.973 on validation. That's better than the curve suggests for 1,719 failing blocks, but those are the ones PCA finds ordinary, not a random sample.
+- **PCA's cut has to come from PCA.** In a trial on validation, dropping the 5% of blocks with the highest scores gave about the same result. Dropping 10% also removed 22,944 normal blocks, and PR-AUC at n = 2 fell to 0.791.
+- **The threshold doesn't carry over.** Precision goes from 88.2% on validation to 48.9% on test. The ranking is good; the cut isn't.

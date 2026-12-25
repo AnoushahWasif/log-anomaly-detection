@@ -597,7 +597,13 @@ def test_leakage_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
     }
     timed, cut = saved["time split"]["detectors"], saved["time split, cut at validation start"]["detectors"]
     assert timed["grep rule"] == cut["grep rule"]  # nothing learned, same test blocks
-    assert set(timed) == {"grep rule", "rare template", "PCA tf-idf", "n-gram surprise (n=8)"}
+    assert set(timed) == {
+        "grep rule",
+        "rare template",
+        "PCA tf-idf",
+        "n-gram surprise (n=8)",
+        "PCA-filtered n-gram (n=2)",
+    }
 
 
 def test_leakage_before_parse(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

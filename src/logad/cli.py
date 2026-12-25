@@ -25,6 +25,7 @@ from logad import (
     store,
     summary,
     templates,
+    unlabelled,
 )
 from logad.features import Vocabulary
 from logad.models import baselines, iforest, lstm, ngram, pca, supervised
@@ -137,17 +138,9 @@ def parser() -> argparse.ArgumentParser:
         "--rounds", type=int, default=evaluate.ROUNDS, help=f"bootstrap rounds (default {evaluate.ROUNDS})"
     )
     deep.add_argument("--epochs", type=int, default=lstm.EPOCHS, help=f"training epochs (default {lstm.EPOCHS})")
-    leak = commands.add_parser("leakage", help="the same detectors on a random split and with training cut at a moment")
-    leak.add_argument(
-        "--parsed", type=Path, default=PARSED, metavar="DIR", help=f"logad parse output (default {PARSED})"
-    )
-    leak.add_argument(
-        "--out", type=Path, default=RESULTS, metavar="DIR", help=f"where to write leakage.json (default {RESULTS})"
-    )
-    leak.add_argument(
-        "--rounds", type=int, default=evaluate.ROUNDS, help=f"bootstrap rounds (default {evaluate.ROUNDS})"
-    )
+    _leakage_parser(commands)
     _score_parser(commands)
+    _unlabelled_parser(commands)
     _summary_parser(commands)
     miss = commands.add_parser("errors", help="what the saved models miss on test, and whether anything could catch it")
     miss.add_argument(
@@ -178,6 +171,39 @@ def _score_parser(commands: Any) -> None:
     )
 
 
+def _leakage_parser(commands: Any) -> None:
+    leak = commands.add_parser("leakage", help="the same detectors on a random split and with training cut at a moment")
+    leak.add_argument(
+        "--parsed", type=Path, default=PARSED, metavar="DIR", help=f"logad parse output (default {PARSED})"
+    )
+    leak.add_argument(
+        "--out", type=Path, default=RESULTS, metavar="DIR", help=f"where to write leakage.json (default {RESULTS})"
+    )
+    leak.add_argument(
+        "--rounds", type=int, default=evaluate.ROUNDS, help=f"bootstrap rounds (default {evaluate.ROUNDS})"
+    )
+
+
+def _unlabelled_parser(commands: Any) -> None:
+    bare = commands.add_parser(
+        "unlabelled", help="the n-gram with no labels in training, and what a few failures cost it"
+    )
+    bare.add_argument(
+        "--parsed", type=Path, default=PARSED, metavar="DIR", help=f"logad parse output (default {PARSED})"
+    )
+    bare.add_argument(
+        "--out",
+        type=Path,
+        default=RESULTS,
+        metavar="DIR",
+        help=f"where logad sequence wrote sequence.json; unlabelled.json goes here too (default {RESULTS})",
+    )
+    bare.add_argument(
+        "--rounds", type=int, default=evaluate.ROUNDS, help=f"bootstrap rounds (default {evaluate.ROUNDS})"
+    )
+    bare.add_argument("--max-n", type=int, default=MAX_N, help=f"longest n to try (default {MAX_N})")
+
+
 def _summary_parser(commands: Any) -> None:
     final = commands.add_parser("summary", help="every detector in one table, and the pick made on validation only")
     final.add_argument(
@@ -202,6 +228,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "supervised": lambda: _supervised(args.parsed, args.out / "supervised.json", args.models, args.rounds),
         "sequence": lambda: _sequence(args.parsed, args.out / "sequence.json", args.models, args.rounds, args.max_n),
         "errors": lambda: _errors(args.parsed, args.results),
+        "unlabelled": lambda: _unlabelled(args.parsed, args.out, args.rounds, args.max_n),
         "summary": lambda: _summary(args.results),
         "score": lambda: _score(args.log, args.results, args.out),
         "leakage": lambda: _leakage(args.parsed, args.out / "leakage.json", args.rounds),
@@ -602,6 +629,53 @@ def _errors(parsed: Path, folder: Path) -> int:
     return OK
 
 
+def _unlabelled(parsed: Path, folder: Path, rounds: int, max_n: int) -> int:
+    started = time.perf_counter()
+    out = folder / "unlabelled.json"
+    try:
+        blocks = dataset.load(parsed)
+        clean_n = summary.chosen_n(folder)
+        found = unlabelled.run(blocks, max_n, clean_n, rounds)
+    except FileNotFoundError as e:
+        print(f"logad: {e.filename or e} is missing; run logad data and logad parse first", file=sys.stderr)
+        return USAGE
+    except (
+        summary.SummaryError,
+        split.SplitError,
+        evaluate.MetricError,
+        dataset.DatasetError,
+        pca.ModelError,
+        ngram.ModelError,
+    ) as e:
+        print(f"logad: {e}", file=sys.stderr)
+        return USAGE
+    settings = {
+        "budgets_per_1000": list(results.BUDGETS),
+        "ngram": {"max_n": max_n, "alpha": ngram.ALPHA},
+        "pca": {"variance": pca.VARIANCE, "alpha": pca.ALPHA},
+        **found.settings,
+        "bootstrap": {"rounds": rounds, "seed": evaluate.SEED},
+    }
+    try:
+        results.write(found.detectors, out, settings)
+    except OSError as e:
+        print(f"logad: can't write {out}: {e.strerror or e}", file=sys.stderr)
+        return USAGE
+    print(results.table(found.detectors))
+    sieve, curve = found.settings["filter"], found.settings["contamination"]
+    print(
+        f"PCA dropped {sieve['failing_dropped']:,} failing and {sieve['normal_dropped']:,} normal training blocks; "
+        f"{sieve['failing_left']:,} failing ones got through\n"
+    )
+    print(f"Failing blocks left among {curve['normal_blocks']:,} normal ones, n = {curve['n']}: validation PR-AUC")
+    for row in curve["rows"]:
+        scores = row["valid_pr_auc"]
+        spread = f" ({min(scores):.3f}-{max(scores):.3f})" if len(scores) > 1 else ""
+        print(f"  {row['failing_blocks']:>7,}  {sum(scores) / len(scores):.3f}{spread}")
+    print(f"Saved to {out} ({time.perf_counter() - started:.0f} s)")
+    return OK
+
+
 def _summary(folder: Path) -> int:
     try:
         rows = summary.load(folder)
@@ -643,6 +717,7 @@ def _leakage(parsed: Path, out: Path, rounds: int) -> int:
         "budgets_per_1000": list(results.BUDGETS),
         "random_split_seed": split.SEED,
         "ngram_n": leakage.N,
+        "filtered_ngram_n": leakage.FILTERED_N,
         "pca": {"variance": pca.VARIANCE, "alpha": pca.ALPHA},
         "bootstrap": {"rounds": rounds, "seed": evaluate.SEED},
     }

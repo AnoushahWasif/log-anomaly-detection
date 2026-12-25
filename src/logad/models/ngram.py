@@ -97,6 +97,15 @@ class NGram:
         kept = {ctx: c for ctx, c in self.counts.items() if len(ctx) < n}
         return type(self)(n, kept)
 
+    def plus(self, other: Self) -> Self:
+        """The model fitted on both training sets together."""
+        if other.n != self.n:
+            raise ModelError(f"can't add an n = {other.n} model to an n = {self.n} one")
+        counts = {ctx: c.copy() for ctx, c in self.counts.items()}
+        for ctx, c in other.counts.items():
+            counts.setdefault(ctx, Counter()).update(c)
+        return type(self)(self.n, counts)
+
     def score(self, blocks: Blocks) -> tuple[Scores, Scores]:
         """Worst rank and worst surprise in each block."""
         row: dict[Context, int] = {}
