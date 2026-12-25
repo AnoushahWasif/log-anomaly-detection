@@ -86,7 +86,7 @@ flowchart LR
 | 7 | Parquet for parsed lines and blocks | 11 million rows load in seconds instead of re-parsing a 1.5 GB text file |
 | 8 | Python 3.12, uv, ruff, mypy, pytest, GitHub Actions with Gitleaks and Semgrep | Same setup as the other repos |
 | 9 | No sealed holdout at the end (day 11). The test part was scored every day from day 4 to report results, so `logad holdout` was dropped; `logad summary` picks on validation only and the README says what was seen | Scoring test "once" after looking at it for a week would only look careful. Saying so is more useful than a number that pretends otherwise |
-| 10 | Training on known-normal blocks counts as using labels (26 Dec). The no-label n-gram filters its training blocks with PCA's own threshold | Calling the n-gram label-free was wrong: without the labels it falls from 0.989 to 0.871 on validation. PCA's threshold needs no contamination guess, and dropping a fixed 10% instead fell to 0.791 |
+| 10 | Training on known-normal blocks counts as using labels (25 Dec). The no-label n-gram filters its training blocks with PCA's own threshold | Calling the n-gram label-free was wrong: without the labels it falls from 0.989 to 0.871 on validation. PCA's threshold needs no contamination guess, and dropping a fixed 10% instead fell to 0.791 |
 
 ## Threat model (STRIDE)
 

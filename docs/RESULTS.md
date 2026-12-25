@@ -70,7 +70,7 @@ n is chosen on validation by PR-AUC, from one fit at n = 10: 0.872 at n = 1 (no 
 - **The false alarms are new normal orders.** 533 normal test blocks (0.47%) contain a step that never followed its context in any normal training block, against 117 on validation. The most common is a block that ends right after "addStoredBlock" (210 blocks). They are spread evenly across the test hours (0.2-0.6% of normal blocks in each band), so it isn't the log being cut off at its end. A model that knows order also flags orders it hasn't seen.
 - **The top-k rule throws away too much.** A rank can only take 21 values, so many blocks tie, and PR-AUC drops to 0.758. As an alarm rule (k = 9, no labels) it still catches 99.8% of test failures, at 75.5% precision.
 
-*Correction, 26 Dec 2026: "label-free threshold" above is about the threshold only. The n-gram trains on blocks known to be normal, which takes labels. What it does without them is under "The n-gram without labels" below.*
+*Correction, 25 Dec 2026: "label-free threshold" above is about the threshold only. The n-gram trains on blocks known to be normal, which takes labels. What it does without them is under "The n-gram without labels" below.*
 
 ## LSTM next-event model (day 8)
 
@@ -122,7 +122,7 @@ A normal twin is a normal training block with exactly the same event counts, or 
 | rare template | 0.714 (0.692-0.734) | 0.795 (0.780-0.808) | 0.714 |
 | PCA on TF-IDF | 0.957 (0.946-0.968) | 0.969 (0.960-0.977) | 0.988 (0.980-0.993) |
 | n-gram surprise, n = 8 | 0.968 (0.960-0.974) | 0.977 (0.973-0.981) | 0.928 (0.914-0.941) |
-| PCA-filtered n-gram, n = 2 (added 26 Dec) | 0.976 (0.969-0.983) | 0.953 (0.945-0.961) | 0.976 (0.969-0.983) |
+| PCA-filtered n-gram, n = 2 (added 25 Dec) | 0.976 (0.969-0.983) | 0.953 (0.945-0.961) | 0.976 (0.969-0.983) |
 
 Test PR-AUC with 95% intervals. The random split's test part is 2.92% failing against 1.46% for the time split, so a random ranking scores about twice as high there. Recall at 20 alerts per 1,000 can't be compared across the two: with 29 failures per 1,000, 20 alerts catch at most 68%.
 
@@ -156,7 +156,7 @@ Run on the last 2,000,000 lines of HDFS_v1 (all from the test hours, 57 s), chec
 - **The reason says what the model checked.** When the line before was never seen in normal training either, the model falls back to no context at all, and the reason says the line was never logged in normal training instead of quoting a pair it never looked up.
 - **Cells are formula-safe.** The reason quotes template text, which comes from the log, so a cell starting with = + - @, a tab or a carriage return gets a leading apostrophe.
 
-## The n-gram without labels (26 Dec)
+## The n-gram without labels (25 Dec)
 
 The README first called the n-gram label-free. It isn't: `logad sequence` drops the 11,158 failing training blocks by their labels before it fits. `logad unlabelled` measures what happens without that step. n is chosen on validation each time.
 
