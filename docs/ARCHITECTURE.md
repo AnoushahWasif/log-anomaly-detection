@@ -7,7 +7,7 @@ A storage cluster writes millions of log lines a day. When a job fails, the evid
 This project does that on the HDFS logs from Loghub, where every line belongs to a storage block and every block is labelled normal or anomalous. The questions it answers:
 
 1. **How many failing blocks are caught for a fixed number of alerts?** An operator can look at so many blocks a day. Recall at that budget, and precision-recall AUC, matter; accuracy doesn't when only a few percent of blocks fail.
-2. **How far do you get without labels?** Real logs rarely come labelled. PCA and isolation forest use no labels; a next-event model uses only normal blocks; a supervised model shows how much labels add on top.
+2. **How far do you get without labels?** Real logs rarely come labelled. PCA and isolation forest use no labels; a next-event model learns from normal blocks, which takes labels to find, or from the blocks PCA doesn't flag, which doesn't; a supervised model shows how much labels add on top.
 3. **Does the order of events matter, or only which events happen?** Count vectors throw order away; sequence models keep it.
 4. **How much does the usual random split flatter the scores?** Some published HDFS results shuffle blocks before splitting, so the model trains on blocks from later in the run than the ones it's tested on. This project splits by time and measures the difference.
 
@@ -53,7 +53,8 @@ It's an ML project first, but the setting is security and operations work: the s
 | `features.py` | Count vectors and TF-IDF, fitted on training blocks only |
 | `models/` | Baselines, PCA, isolation forest, n-gram, LSTM, supervised reference; each with fit, score and a saved, hash-checked artefact |
 | `evaluate.py` | Metrics at a budget, thresholds from validation, bootstrap intervals, run metadata (data hash, git commit, settings) |
-| `summary.py` | Every detector from the results files in one table; refuses files made from different data or a different split; picks the detector on validation PR-AUC only |
+| `summary.py` | Every detector from the results files in one table; refuses files made from different data or a different split; picks on validation PR-AUC only, once among detectors with no labels in training and once among those trained on known-normal blocks |
+| `unlabelled.py` | The n-gram trained on every block and on the blocks PCA doesn't flag; how much failing blocks left in training cost |
 | `cli.py` | `logad data`, `logad parse`, one command per detector family, `logad score LOGFILE` (a ranked CSV of blocks with the reason, formula-safe cells), `logad summary` |
 
 ```mermaid
@@ -85,6 +86,7 @@ flowchart LR
 | 7 | Parquet for parsed lines and blocks | 11 million rows load in seconds instead of re-parsing a 1.5 GB text file |
 | 8 | Python 3.12, uv, ruff, mypy, pytest, GitHub Actions with Gitleaks and Semgrep | Same setup as the other repos |
 | 9 | No sealed holdout at the end (day 11). The test part was scored every day from day 4 to report results, so `logad holdout` was dropped; `logad summary` picks on validation only and the README says what was seen | Scoring test "once" after looking at it for a week would only look careful. Saying so is more useful than a number that pretends otherwise |
+| 10 | Training on known-normal blocks counts as using labels (26 Dec). The no-label n-gram filters its training blocks with PCA's own threshold | Calling the n-gram label-free was wrong: without the labels it falls from 0.989 to 0.871 on validation. PCA's threshold needs no contamination guess, and dropping a fixed 10% instead fell to 0.791 |
 
 ## Threat model (STRIDE)
 
