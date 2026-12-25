@@ -189,3 +189,17 @@ def test_scoring_no_blocks() -> None:
     model = NGram.fit(Blocks.from_lists([[1]]), 2)
     rank, surprise = model.score(Blocks.from_lists([]))
     assert len(rank) == len(surprise) == 0
+
+
+def test_plus_equals_fitting_on_both() -> None:
+    more = [[1, 2, 5], [9]]
+    both = NGram.fit(Blocks.from_lists([[1, 2, 2, 2, 5]] * 8 + [[1, 2, 2, 2, 5, 5]] * 2 + more), 3)
+    model = NGram.fit(NORMAL, 3)
+    before = {ctx: dict(c) for ctx, c in model.counts.items()}
+    assert model.plus(NGram.fit(Blocks.from_lists(more), 3)).counts == both.counts
+    assert model.counts == before  # adding leaves the first model alone
+
+
+def test_plus_needs_the_same_n() -> None:
+    with pytest.raises(ModelError, match="can't add an n = 2 model to an n = 3 one"):
+        NGram.fit(NORMAL, 3).plus(NGram.fit(NORMAL, 2))

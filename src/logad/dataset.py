@@ -56,6 +56,15 @@ class Blocks:
     def __len__(self) -> int:
         return len(self.starts) - 1
 
+    def keep(self, mask: Labels) -> Self:
+        """Only the blocks where mask is true, in the same order."""
+        if len(mask) != len(self):
+            raise DatasetError(f"{len(mask)} keep flags for {len(self)} blocks")
+        lengths = np.diff(self.starts)
+        return type(self)(
+            self.ids[np.repeat(mask, lengths)], np.concatenate([[0], np.cumsum(lengths[mask])]).astype(np.int64)
+        )
+
     def most(self, per_event: Scores) -> Scores:
         """The highest per-event value in each block."""
         return np.maximum.reduceat(per_event, self.starts[:-1]) if len(self) else np.empty(0)
