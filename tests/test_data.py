@@ -301,3 +301,19 @@ def test_a_link_already_inside_the_target_cant_be_used_to_write_outside(tmp_path
     with pytest.raises(DataError, match="unsafe path"):
         extract(archive, out)
     assert not (elsewhere / "planted.txt").exists()
+
+
+def test_a_pin_without_an_md5_still_checks_the_sha256(tmp_path: Path) -> None:
+    pin = Pin(size=len(BLOB), md5=None, sha256=PIN.sha256, source="Summit Route")
+    good, bad = tmp_path / "good.tar", tmp_path / "bad.tar"
+    good.write_bytes(BLOB)
+    bad.write_bytes(BLOB[::-1])
+    verify(good, pin)
+    with pytest.raises(DataError, match="doesn't match the pinned hashes"):
+        verify(bad, pin)
+
+
+def test_errors_name_the_source_they_came_from(tmp_path: Path, zenodo: Zenodo) -> None:
+    zenodo.status = 503
+    with pytest.raises(DataError, match="Summit Route answered 503"):
+        download(tmp_path / "a.tar", zenodo.client(), Pin(size=1, source="Summit Route"))
