@@ -1,6 +1,6 @@
 # CloudTrail: design
 
-**Status: proposed, 26 Dec 2026. No code until this is approved** ([#11](https://github.com/AnoushahWasif/log-anomaly-detection/issues/11)).
+**Status: approved 26 Dec 2026** ([#11](https://github.com/AnoushahWasif/log-anomaly-detection/issues/11)).
 
 HDFS showed the method works on a labelled benchmark. This phase runs it on a log a security team reads: AWS CloudTrail, the record of who called which AWS API.
 
