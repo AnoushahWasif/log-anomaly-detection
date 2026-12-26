@@ -33,12 +33,13 @@ class DataError(Exception):
 class Pin:
     url: str = URL
     size: int = SIZE
-    md5: str = MD5
+    md5: str | None = MD5  # None when the publisher gives none
     sha256: str = SHA256
+    source: str = "Zenodo"
 
 
 def new_client() -> httpx.Client:
-    # Zenodo serves the file directly; a redirect would be a different file from somewhere else.
+    # Both sources serve the file directly; a redirect would be a different file from somewhere else.
     return httpx.Client(
         timeout=httpx.Timeout(60.0, connect=10.0),
         follow_redirects=False,
@@ -61,7 +62,7 @@ def verify(path: Path, pin: Pin) -> None:
     if size != pin.size:
         raise DataError(f"{path.name} is {size:,} bytes, expected {pin.size:,}")
     md5, sha256 = hashes(path)
-    if md5 != pin.md5 or sha256 != pin.sha256:
+    if sha256 != pin.sha256 or pin.md5 not in (None, md5):
         raise DataError(f"{path.name} doesn't match the pinned hashes; delete it and download again")
 
 
@@ -90,7 +91,7 @@ def download(
         else:
             if part.stat().st_size >= pin.size:
                 break
-            problem = "Zenodo closed the connection early"
+            problem = f"{pin.source} closed the connection early"
         if attempt < attempts - 1:
             sleep(min(2.0**attempt, 30.0))
     else:
@@ -110,18 +111,18 @@ def _fetch(client: httpx.Client, pin: Pin, part: Path, have: int) -> None:
         if response.status_code == 206 and have:
             expected = f"bytes {have}-{pin.size - 1}/{pin.size}"
             if response.headers.get("Content-Range") != expected:
-                raise DataError("Zenodo resumed from a different place than asked; delete the .part file")
+                raise DataError(f"{pin.source} resumed from a different place than asked; delete the .part file")
             mode = "ab"
         elif response.status_code == 200:
             mode, have = "wb", 0  # a full answer: start over
         else:
-            raise DataError(f"Zenodo answered {response.status_code}")
+            raise DataError(f"{pin.source} answered {response.status_code}")
         with part.open(mode) as f:
             # As they arrive: a chunk size makes httpx hold up to that much back, lost if the connection drops.
             for chunk in response.iter_bytes():
                 have += len(chunk)
                 if have > pin.size:
-                    raise DataError(f"Zenodo sent more than the expected {pin.size:,} bytes")
+                    raise DataError(f"{pin.source} sent more than the expected {pin.size:,} bytes")
                 f.write(chunk)
 
 
