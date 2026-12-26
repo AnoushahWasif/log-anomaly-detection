@@ -12,7 +12,7 @@ If the attacker makes a call nobody has made before, a lookup of rare calls find
 
 ## What the data looks like
 
-Measured on 26 Dec with throwaway scripts. The real code has to reproduce these numbers.
+Measured with throwaway scripts first, then reproduced by `logad cloudtrail parse` (day 12).
 
 | Fact | Number | What it means here |
 |---|---|---|
@@ -21,7 +21,8 @@ Measured on 26 Dec with throwaway scripts. The real code has to reproduce these 
 | Calls that failed | 77.7% of events before removing repeats | Mostly attackers trying things they aren't allowed to do |
 | `RunInstances` | 1,323,105 events, 2 of them successful | Collapse runs of the same call, or one loop drowns everything |
 | Users `backup` and `Level6` | 93.9% of events | Shared logins from a public hacking game. Many strangers use each one |
-| Events in the same second as a different call, same user and address | 16.2%, or 35.4% without `RunInstances` | CloudTrail times are whole seconds, so order inside a second means nothing |
+| Calls in the same second as a different call, same user and address | 17.0%, with AWS's own service events left out | CloudTrail times are whole seconds, so order inside a second means nothing |
+| Sessions | 14,351, by 327 identities over 1,289 days, holding 1,173,882 calls (1,381 distinct) | Left out: 51,901 events from AWS's own services and one record with no caller |
 | Object-level S3 logging | Off | The issue's "burst of `GetObject`" example can't be seen in this log |
 
 The main consequence: **this background isn't normal activity.** flaws.cloud is a deliberately vulnerable account, and most of its traffic is people attacking it. So the test is whether a detector can pick out a *different* attack from everyday noise. It can't show a false-alarm rate for a normal company.
@@ -78,7 +79,7 @@ Training was the first 60% of days (to 8 May 2019), validation the next 20% (to 
 
 | File | Job |
 |---|---|
-| `cloudtrail.py` | Read `.json` and `.json.gz` as a stream, drop repeats, build sessions |
+| `cloudtrail.py` | Read `.json.gz` as a stream, drop repeats, build sessions. Plain `.json` and folders come with `score` |
 | `attacks.py` | Load the recorded techniques, insert them and the harmless control |
 | `data.py` | Second pinned download, through the existing checks |
 | `cli.py` | `logad cloudtrail data`, `evaluate` and `score PATH` |
@@ -91,7 +92,7 @@ Training was the first 60% of days (to 8 May 2019), validation the next 20% (to 
 |---|---|
 | Changed download | Size and SHA-256 checked before opening |
 | Archive with links or paths outside the folder | Read from the tar without unpacking; only the expected file names |
-| Gzip bomb, huge record or very deep JSON | Caps on total size, record size and depth. Bad records are counted and reported |
+| Gzip bomb, huge record or very deep JSON | Caps on unzipped file size, record size and depth. A damaged file stops the read and is named; a readable record missing a field is counted and reported |
 | Caller-controlled text (user agent, user name) reaching a spreadsheet or terminal | The existing formula and control-character handling |
 | Real account ids and addresses in the output | Output stays in git-ignored folders; tests use made-up records |
 | Attacks already in the training period | Can't be removed here. Stated as a limitation |
