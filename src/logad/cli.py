@@ -12,6 +12,7 @@ import pyarrow.parquet as pq
 
 from logad import (
     check,
+    cloudtrail,
     data,
     dataset,
     errors,
@@ -32,6 +33,7 @@ from logad.models import baselines, iforest, lstm, ngram, pca, supervised
 
 OK, USAGE = 0, 2
 PARSED = Path("data/parsed")
+CLOUDTRAIL = Path("data/cloudtrail")
 RESULTS = Path("results")
 MODELS = Path("models")
 MAX_N = 10
@@ -142,6 +144,7 @@ def parser() -> argparse.ArgumentParser:
     _score_parser(commands)
     _unlabelled_parser(commands)
     _summary_parser(commands)
+    _cloudtrail_parser(commands)
     miss = commands.add_parser("errors", help="what the saved models miss on test, and whether anything could catch it")
     miss.add_argument(
         "--parsed", type=Path, default=PARSED, metavar="DIR", help=f"logad parse output (default {PARSED})"
@@ -204,6 +207,20 @@ def _unlabelled_parser(commands: Any) -> None:
     bare.add_argument("--max-n", type=int, default=MAX_N, help=f"longest n to try (default {MAX_N})")
 
 
+def _cloudtrail_parser(commands: Any) -> None:
+    trail = commands.add_parser("cloudtrail", help="the same method on AWS CloudTrail logs (docs/CLOUDTRAIL.md)")
+    steps = trail.add_subparsers(dest="step", required=True)
+    get = steps.add_parser("data", help="download the public flaws.cloud log (240 MB, hash-checked)")
+    run = steps.add_parser("parse", help="read the log into sessions (about a minute)")
+    for step in (get, run):
+        step.add_argument(
+            "--raw", type=Path, default=data.RAW, metavar="DIR", help=f"where the download goes (default {data.RAW})"
+        )
+    run.add_argument(
+        "--out", type=Path, default=CLOUDTRAIL, metavar="DIR", help=f"where to write the tables (default {CLOUDTRAIL})"
+    )
+
+
 def _summary_parser(commands: Any) -> None:
     final = commands.add_parser("summary", help="every detector in one table, and the pick made on validation only")
     final.add_argument(
@@ -230,6 +247,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "errors": lambda: _errors(args.parsed, args.results),
         "unlabelled": lambda: _unlabelled(args.parsed, args.out, args.rounds, args.max_n),
         "summary": lambda: _summary(args.results),
+        "cloudtrail": lambda: (
+            _cloudtrail_data(args.raw) if args.step == "data" else _cloudtrail_parse(args.raw, args.out)
+        ),
         "score": lambda: _score(args.log, args.results, args.out),
         "leakage": lambda: _leakage(args.parsed, args.out / "leakage.json", args.rounds),
         "lstm": lambda: _lstm(args.parsed, args.out / "lstm.json", args.models, args.rounds, args.epochs),
@@ -769,4 +789,48 @@ def _score(log: Path, folder: Path, out: Path) -> int:
     for row in found.rows[:SHOWN]:
         print(f"  {row['rank']:>3}  {row['block']}  {row['score']:7.2f}  {row['reason']}")
     print(f"Saved to {out} ({time.perf_counter() - started:.0f} s)")
+    return OK
+
+
+def _cloudtrail_data(raw: Path) -> int:
+    try:
+        with data.new_client() as client:
+            archive = data.download(raw / cloudtrail.ARCHIVE, client, cloudtrail.FLAWS)
+    except data.DataError as e:
+        print(f"logad: {e}", file=sys.stderr)
+        return USAGE
+    except OSError as e:
+        print(f"logad: can't write under {raw}: {e.strerror or e}", file=sys.stderr)
+        return USAGE
+    print(f"{archive} verified (SHA-256)")
+    return OK
+
+
+def _cloudtrail_parse(raw: Path, out: Path) -> int:
+    started = time.perf_counter()
+    archive = raw / cloudtrail.ARCHIVE
+    try:
+        data.verify(archive, cloudtrail.FLAWS)
+        log = cloudtrail.archive(archive)
+        sessions, calls = cloudtrail.tables(log)
+    except FileNotFoundError:
+        print(f"logad: {archive} is missing; run logad cloudtrail data first", file=sys.stderr)
+        return USAGE
+    except (data.DataError, cloudtrail.CloudTrailError) as e:
+        print(f"logad: {e}", file=sys.stderr)
+        return USAGE
+    try:
+        parse.write(calls, out / "templates.parquet")
+        parse.write(sessions, out / "sessions.parquet")
+    except OSError as e:
+        print(f"logad: can't write under {out}: {e.strerror or e}", file=sys.stderr)
+        return USAGE
+    print(
+        f"{log.records:,} events -> {len(log.time):,} calls, {calls.num_rows:,} distinct, by {len(log.whos):,} "
+        f"identities in {sessions.num_rows:,} sessions in {out} ({time.perf_counter() - started:.0f} s)\n"
+        f"Not used: {log.repeats:,} repeated event ids, {log.service:,} events from AWS services, "
+        f"{log.unusable:,} unusable records\n"
+        f"{log.failed / log.records:.1%} of events are failed calls; {cloudtrail.mixed_seconds(log):.1%} of calls "
+        "share their second with a different one"
+    )
     return OK
