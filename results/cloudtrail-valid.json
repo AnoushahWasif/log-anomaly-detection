@@ -1,0 +1,1014 @@
+{
+  "run": {
+    "created": "2026-12-27T11:44:29+00:00",
+    "logad": "0.1.0",
+    "commit": "b5e5809e9a7813f9a226ce9e18bae63425d9e161",
+    "uncommitted_changes": false,
+    "code_sha256": "80a5b33874f7280f031145da0818c9eb64e65c7ae9cc5766ce106306e42fc8d7",
+    "data_sha256": "f26c2b8da56bb00d695a57f00f86208117582b9216bb52424d68e718ca2a96aa",
+    "split": {
+      "by": "day",
+      "fractions": [
+        0.6,
+        0.2,
+        0.2
+      ]
+    },
+    "attacks_commit": "2b63bed6d0d976b03e5124011ac9d53a9e6ecdf2",
+    "period": "valid",
+    "alerts_per_day": 1,
+    "ngram": {
+      "n": 3,
+      "alpha": 0.1
+    },
+    "pca": {
+      "variance": 0.95
+    },
+    "insertions": {
+      "per_technique": 100,
+      "seed": 20170212
+    },
+    "bootstrap": {
+      "over": "techniques",
+      "rounds": 10000
+    }
+  },
+  "results": {
+    "sessions": 3209,
+    "train_sessions": 6692,
+    "days": 258,
+    "identities": {
+      "user/backup": {
+        "sessions": 1478,
+        "quiet": [
+          "credential-access.ec2-get-password-data",
+          "discovery.ec2-download-user-data",
+          "execution.ec2-launch-unusual-instances",
+          "exfiltration.ec2-security-group-open-port-22-ingress",
+          "exfiltration.ec2-share-ebs-snapshot",
+          "persistence.iam-backdoor-user",
+          "persistence.iam-create-admin-user",
+          "persistence.iam-create-backdoor-role",
+          "persistence.sts-federation-token"
+        ],
+        "groups": {
+          "all": {
+            "techniques": 36,
+            "never made by this identity": {
+              "caught": 0.7698790892294316,
+              "caught_95": [
+                0.6405195993189146,
+                0.8971070875448321
+              ],
+              "harmless": 0.07123093504329239,
+              "untouched": 0.07123093504329239
+            },
+            "rarest call": {
+              "caught": 0.81925,
+              "caught_95": [
+                0.6904166666666668,
+                0.9233333333333332
+              ],
+              "harmless": 0.08649999999999998,
+              "untouched": 0.06547222222222222
+            },
+            "PCA on TF-IDF": {
+              "caught": 0.3169444444444445,
+              "caught_95": [
+                0.1913888888888889,
+                0.4466666666666666
+              ],
+              "harmless": 0.07194444444444444,
+              "untouched": 0.05861111111111111
+            },
+            "n-gram (n=3)": {
+              "caught": 0.7898611111111111,
+              "caught_95": [
+                0.7204166666666666,
+                0.8531944444444445
+              ],
+              "harmless": 0.14472222222222225,
+              "untouched": 0.07430555555555557
+            },
+            "order_minus_lookup": {
+              "mean": -0.029388888888888885,
+              "interval_95": [
+                -0.11413888888888889,
+                0.05758472222222219
+              ]
+            }
+          },
+          "quiet": {
+            "techniques": 9,
+            "never made by this identity": {
+              "caught": 0.07951635691772634,
+              "caught_95": [
+                0.07096366336992355,
+                0.08913813715900445
+              ],
+              "harmless": 0.07951635691772634,
+              "untouched": 0.07951635691772634
+            },
+            "rarest call": {
+              "caught": 0.3814444444444444,
+              "caught_95": [
+                0.08488333333333334,
+                0.6911111111111112
+              ],
+              "harmless": 0.08755555555555555,
+              "untouched": 0.06922222222222224
+            },
+            "PCA on TF-IDF": {
+              "caught": 0.07888888888888888,
+              "caught_95": [
+                0.06222222222222223,
+                0.09444444444444444
+              ],
+              "harmless": 0.06666666666666668,
+              "untouched": 0.05777777777777778
+            },
+            "n-gram (n=3)": {
+              "caught": 0.5927777777777777,
+              "caught_95": [
+                0.47000000000000003,
+                0.7089027777777777
+              ],
+              "harmless": 0.14777777777777779,
+              "untouched": 0.0788888888888889
+            },
+            "order_minus_lookup": {
+              "mean": 0.21133333333333335,
+              "interval_95": [
+                -0.01689166666666669,
+                0.42534166666666656
+              ]
+            }
+          }
+        },
+        "by_technique": {
+          "credential-access.ec2-get-password-data": {
+            "never made by this identity": 0.07630909683730029,
+            "rarest call": 0.08,
+            "PCA on TF-IDF": 0.11,
+            "n-gram (n=3)": 0.32
+          },
+          "credential-access.ec2-steal-instance-credentials": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 1.0
+          },
+          "credential-access.secretsmanager-batch-retrieve-secrets": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.06,
+            "n-gram (n=3)": 0.79
+          },
+          "credential-access.secretsmanager-retrieve-secrets": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 1.0
+          },
+          "credential-access.ssm-retrieve-securestring-parameters": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 0.66
+          },
+          "defense-evasion.cloudtrail-delete": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.1,
+            "n-gram (n=3)": 0.84
+          },
+          "defense-evasion.cloudtrail-event-selectors": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.11,
+            "n-gram (n=3)": 0.86
+          },
+          "defense-evasion.cloudtrail-stop": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.09,
+            "n-gram (n=3)": 0.87
+          },
+          "defense-evasion.dns-delete-logs": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.06,
+            "n-gram (n=3)": 0.91
+          },
+          "defense-evasion.organizations-leave": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.12,
+            "n-gram (n=3)": 0.3
+          },
+          "defense-evasion.vpc-remove-flow-logs": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.1,
+            "n-gram (n=3)": 0.87
+          },
+          "discovery.ec2-download-user-data": {
+            "never made by this identity": 0.08593087707857841,
+            "rarest call": 0.06,
+            "PCA on TF-IDF": 0.08,
+            "n-gram (n=3)": 0.32
+          },
+          "execution.ec2-launch-unusual-instances": {
+            "never made by this identity": 0.057065536354744054,
+            "rarest call": 0.06199999999999999,
+            "PCA on TF-IDF": 0.09,
+            "n-gram (n=3)": 0.415
+          },
+          "execution.ec2-user-data": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 1.0
+          },
+          "execution.ssm-send-command": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 1.0
+          },
+          "execution.ssm-start-session": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 1.0
+          },
+          "exfiltration.ec2-security-group-open-port-22-ingress": {
+            "never made by this identity": 0.08593087707857838,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.09,
+            "n-gram (n=3)": 0.65
+          },
+          "exfiltration.ec2-share-ami": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.11,
+            "n-gram (n=3)": 0.84
+          },
+          "exfiltration.ec2-share-ebs-snapshot": {
+            "never made by this identity": 0.10517443756113465,
+            "rarest call": 0.06,
+            "PCA on TF-IDF": 0.04,
+            "n-gram (n=3)": 0.68
+          },
+          "exfiltration.ec2-share-ebs-volume": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.06,
+            "n-gram (n=3)": 0.79
+          },
+          "exfiltration.rds-share-snapshot": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.06,
+            "n-gram (n=3)": 0.87
+          },
+          "impact.bedrock-invoke-model": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 1.0
+          },
+          "initial-access.console-login-without-mfa": {
+            "never made by this identity": 1.0,
+            "rarest call": 0.06,
+            "PCA on TF-IDF": 0.12,
+            "n-gram (n=3)": 0.43
+          },
+          "lateral-movement.ec2-instance-connect": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.08,
+            "n-gram (n=3)": 0.84
+          },
+          "lateral-movement.ec2-serial-console-send-ssh-public-key": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 1.0
+          },
+          "persistence.iam-backdoor-role": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.06,
+            "n-gram (n=3)": 0.83
+          },
+          "persistence.iam-backdoor-user": {
+            "never made by this identity": 0.09555265731985653,
+            "rarest call": 0.1,
+            "PCA on TF-IDF": 0.04,
+            "n-gram (n=3)": 0.61
+          },
+          "persistence.iam-create-admin-user": {
+            "never made by this identity": 0.06668731659602217,
+            "rarest call": 0.071,
+            "PCA on TF-IDF": 0.11,
+            "n-gram (n=3)": 0.675
+          },
+          "persistence.iam-create-backdoor-role": {
+            "never made by this identity": 0.07630909683730029,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.09,
+            "n-gram (n=3)": 0.83
+          },
+          "persistence.iam-create-user-login-profile": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.11,
+            "n-gram (n=3)": 1.0
+          },
+          "persistence.lambda-backdoor-function": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.17,
+            "n-gram (n=3)": 0.83
+          },
+          "persistence.lambda-layer-extension": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.1,
+            "n-gram (n=3)": 0.87
+          },
+          "persistence.lambda-overwrite-code": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.09,
+            "n-gram (n=3)": 0.87
+          },
+          "persistence.rolesanywhere-create-trust-anchor": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 1.0
+          },
+          "persistence.sts-federation-token": {
+            "never made by this identity": 0.06668731659602217,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.06,
+            "n-gram (n=3)": 0.835
+          },
+          "privilege-escalation.iam-update-user-login-profile": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.1,
+            "n-gram (n=3)": 0.83
+          }
+        }
+      },
+      "user/Level6": {
+        "sessions": 663,
+        "quiet": [
+          "credential-access.ec2-get-password-data",
+          "discovery.ec2-download-user-data",
+          "execution.ec2-launch-unusual-instances",
+          "persistence.iam-backdoor-user",
+          "persistence.iam-create-admin-user",
+          "persistence.sts-federation-token",
+          "privilege-escalation.iam-update-user-login-profile"
+        ],
+        "groups": {
+          "all": {
+            "techniques": 36,
+            "never made by this identity": {
+              "caught": 0.8318861174510017,
+              "caught_95": [
+                0.7121484077817629,
+                0.9297075499039958
+              ],
+              "harmless": 0.1401870267724522,
+              "untouched": 0.1401870267724522
+            },
+            "rarest call": {
+              "caught": 0.8456388888888889,
+              "caught_95": [
+                0.7356666666666667,
+                0.9343062500000001
+              ],
+              "harmless": 0.23750000000000002,
+              "untouched": 0.21430555555555555
+            },
+            "PCA on TF-IDF": {
+              "caught": 0.4627777777777777,
+              "caught_95": [
+                0.36499305555555556,
+                0.5680555555555555
+              ],
+              "harmless": 0.2758333333333333,
+              "untouched": 0.2418055555555555
+            },
+            "n-gram (n=3)": {
+              "caught": 0.7488888888888889,
+              "caught_95": [
+                0.6833333333333333,
+                0.8094479166666666
+              ],
+              "harmless": 0.35666666666666663,
+              "untouched": 0.20361111111111108
+            },
+            "order_minus_lookup": {
+              "mean": -0.09675000000000002,
+              "interval_95": [
+                -0.18175069444444447,
+                -0.008968750000000058
+              ]
+            }
+          },
+          "quiet": {
+            "techniques": 7,
+            "never made by this identity": {
+              "caught": 0.13541431831943732,
+              "caught_95": [
+                0.11342167776794446,
+                0.15465787880199353
+              ],
+              "harmless": 0.13541431831943732,
+              "untouched": 0.13541431831943732
+            },
+            "rarest call": {
+              "caught": 0.43385714285714283,
+              "caught_95": [
+                0.2057142857142857,
+                0.6622857142857141
+              ],
+              "harmless": 0.22114285714285714,
+              "untouched": 0.20814285714285713
+            },
+            "PCA on TF-IDF": {
+              "caught": 0.2542857142857143,
+              "caught_95": [
+                0.22142857142857145,
+                0.2885714285714286
+              ],
+              "harmless": 0.24428571428571427,
+              "untouched": 0.21857142857142856
+            },
+            "n-gram (n=3)": {
+              "caught": 0.5714285714285714,
+              "caught_95": [
+                0.435,
+                0.6907142857142858
+              ],
+              "harmless": 0.3314285714285714,
+              "untouched": 0.1992857142857143
+            },
+            "order_minus_lookup": {
+              "mean": 0.1375714285714286,
+              "interval_95": [
+                -0.08545714285714288,
+                0.35743571428571425
+              ]
+            }
+          }
+        },
+        "by_technique": {
+          "credential-access.ec2-get-password-data": {
+            "never made by this identity": 0.09555265731985653,
+            "rarest call": 0.192,
+            "PCA on TF-IDF": 0.23,
+            "n-gram (n=3)": 0.325
+          },
+          "credential-access.ec2-steal-instance-credentials": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 1.0
+          },
+          "credential-access.secretsmanager-batch-retrieve-secrets": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.33,
+            "n-gram (n=3)": 0.7
+          },
+          "credential-access.secretsmanager-retrieve-secrets": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 1.0
+          },
+          "credential-access.ssm-retrieve-securestring-parameters": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 0.59
+          },
+          "defense-evasion.cloudtrail-delete": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.33,
+            "n-gram (n=3)": 0.66
+          },
+          "defense-evasion.cloudtrail-event-selectors": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.3,
+            "n-gram (n=3)": 0.79
+          },
+          "defense-evasion.cloudtrail-stop": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.3,
+            "n-gram (n=3)": 0.75
+          },
+          "defense-evasion.dns-delete-logs": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.39,
+            "n-gram (n=3)": 0.715
+          },
+          "defense-evasion.organizations-leave": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.37,
+            "n-gram (n=3)": 0.26
+          },
+          "defense-evasion.vpc-remove-flow-logs": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.29,
+            "n-gram (n=3)": 0.84
+          },
+          "discovery.ec2-download-user-data": {
+            "never made by this identity": 0.15328333876752523,
+            "rarest call": 0.21200000000000002,
+            "PCA on TF-IDF": 0.19,
+            "n-gram (n=3)": 0.28
+          },
+          "execution.ec2-launch-unusual-instances": {
+            "never made by this identity": 0.15328333876752523,
+            "rarest call": 0.212,
+            "PCA on TF-IDF": 0.23,
+            "n-gram (n=3)": 0.71
+          },
+          "execution.ec2-user-data": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 1.0
+          },
+          "execution.ssm-send-command": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 1.0
+          },
+          "execution.ssm-start-session": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 1.0
+          },
+          "exfiltration.ec2-security-group-open-port-22-ingress": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.23,
+            "n-gram (n=3)": 0.78
+          },
+          "exfiltration.ec2-share-ami": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.3,
+            "n-gram (n=3)": 0.73
+          },
+          "exfiltration.ec2-share-ebs-snapshot": {
+            "never made by this identity": 1.0,
+            "rarest call": 0.19299999999999998,
+            "PCA on TF-IDF": 0.25,
+            "n-gram (n=3)": 0.63
+          },
+          "exfiltration.ec2-share-ebs-volume": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.28,
+            "n-gram (n=3)": 0.74
+          },
+          "exfiltration.rds-share-snapshot": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.26,
+            "n-gram (n=3)": 0.72
+          },
+          "impact.bedrock-invoke-model": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 1.0
+          },
+          "initial-access.console-login-without-mfa": {
+            "never made by this identity": 1.0,
+            "rarest call": 0.21299999999999997,
+            "PCA on TF-IDF": 0.3,
+            "n-gram (n=3)": 0.57
+          },
+          "lateral-movement.ec2-instance-connect": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.26,
+            "n-gram (n=3)": 0.78
+          },
+          "lateral-movement.ec2-serial-console-send-ssh-public-key": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 1.0
+          },
+          "persistence.iam-backdoor-role": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.21,
+            "n-gram (n=3)": 0.645
+          },
+          "persistence.iam-backdoor-user": {
+            "never made by this identity": 0.16290511900880336,
+            "rarest call": 0.21100000000000002,
+            "PCA on TF-IDF": 0.32,
+            "n-gram (n=3)": 0.585
+          },
+          "persistence.iam-create-admin-user": {
+            "never made by this identity": 0.16290511900880336,
+            "rarest call": 0.21,
+            "PCA on TF-IDF": 0.3,
+            "n-gram (n=3)": 0.68
+          },
+          "persistence.iam-create-backdoor-role": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.37,
+            "n-gram (n=3)": 0.72
+          },
+          "persistence.iam-create-user-login-profile": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.34,
+            "n-gram (n=3)": 1.0
+          },
+          "persistence.lambda-backdoor-function": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.31,
+            "n-gram (n=3)": 0.82
+          },
+          "persistence.lambda-layer-extension": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.24,
+            "n-gram (n=3)": 0.78
+          },
+          "persistence.lambda-overwrite-code": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.22,
+            "n-gram (n=3)": 0.74
+          },
+          "persistence.rolesanywhere-create-trust-anchor": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 1.0
+          },
+          "persistence.sts-federation-token": {
+            "never made by this identity": 0.12441799804369089,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.29,
+            "n-gram (n=3)": 0.69
+          },
+          "privilege-escalation.iam-update-user-login-profile": {
+            "never made by this identity": 0.09555265731985653,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.22,
+            "n-gram (n=3)": 0.73
+          }
+        }
+      },
+      "role/flaws": {
+        "sessions": 184,
+        "quiet": [
+          "discovery.ec2-download-user-data",
+          "initial-access.console-login-without-mfa",
+          "persistence.iam-backdoor-user"
+        ],
+        "groups": {
+          "all": {
+            "techniques": 36,
+            "never made by this identity": {
+              "caught": 0.9235603014165127,
+              "caught_95": [
+                0.8219970655363548,
+                1.0
+              ],
+              "harmless": 0.07844727022425099,
+              "untouched": 0.07844727022425099
+            },
+            "rarest call": {
+              "caught": 0.8166666666666667,
+              "caught_95": [
+                0.6861111111111111,
+                0.9222222222222223
+              ],
+              "harmless": 0.08813888888888889,
+              "untouched": 0.05250000000000001
+            },
+            "PCA on TF-IDF": {
+              "caught": 0.2908333333333333,
+              "caught_95": [
+                0.16000000000000003,
+                0.42444444444444446
+              ],
+              "harmless": 0.04138888888888889,
+              "untouched": 0.03361111111111112
+            },
+            "n-gram (n=3)": {
+              "caught": 0.7733333333333332,
+              "caught_95": [
+                0.6738819444444444,
+                0.8625
+              ],
+              "harmless": 0.11777777777777779,
+              "untouched": 0.04111111111111112
+            },
+            "order_minus_lookup": {
+              "mean": -0.04333333333333332,
+              "interval_95": [
+                -0.13388888888888886,
+                0.05111111111111112
+              ]
+            }
+          },
+          "quiet": {
+            "techniques": 3,
+            "never made by this identity": {
+              "caught": 0.08272361699815238,
+              "caught_95": [
+                0.0763090968373003,
+                0.08593087707857842
+              ],
+              "harmless": 0.08272361699815238,
+              "untouched": 0.08272361699815238
+            },
+            "rarest call": {
+              "caught": 0.04666666666666667,
+              "caught_95": [
+                0.04,
+                0.05000000000000001
+              ],
+              "harmless": 0.05366666666666667,
+              "untouched": 0.04666666666666667
+            },
+            "PCA on TF-IDF": {
+              "caught": 0.04666666666666667,
+              "caught_95": [
+                0.04,
+                0.06
+              ],
+              "harmless": 0.04666666666666667,
+              "untouched": 0.043333333333333335
+            },
+            "n-gram (n=3)": {
+              "caught": 0.21333333333333335,
+              "caught_95": [
+                0.06,
+                0.45
+              ],
+              "harmless": 0.09333333333333332,
+              "untouched": 0.03333333333333333
+            },
+            "order_minus_lookup": {
+              "mean": 0.16666666666666666,
+              "interval_95": [
+                0.009999999999999995,
+                0.41
+              ]
+            }
+          }
+        },
+        "by_technique": {
+          "credential-access.ec2-get-password-data": {
+            "never made by this identity": 1.0,
+            "rarest call": 0.08,
+            "PCA on TF-IDF": 0.1,
+            "n-gram (n=3)": 0.08
+          },
+          "credential-access.ec2-steal-instance-credentials": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 1.0
+          },
+          "credential-access.secretsmanager-batch-retrieve-secrets": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.07,
+            "n-gram (n=3)": 0.88
+          },
+          "credential-access.secretsmanager-retrieve-secrets": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 1.0
+          },
+          "credential-access.ssm-retrieve-securestring-parameters": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 0.52
+          },
+          "defense-evasion.cloudtrail-delete": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.06,
+            "n-gram (n=3)": 0.82
+          },
+          "defense-evasion.cloudtrail-event-selectors": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.06,
+            "n-gram (n=3)": 0.87
+          },
+          "defense-evasion.cloudtrail-stop": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.02,
+            "n-gram (n=3)": 0.81
+          },
+          "defense-evasion.dns-delete-logs": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.06,
+            "n-gram (n=3)": 0.85
+          },
+          "defense-evasion.organizations-leave": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.05,
+            "n-gram (n=3)": 0.06
+          },
+          "defense-evasion.vpc-remove-flow-logs": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.06,
+            "n-gram (n=3)": 0.87
+          },
+          "discovery.ec2-download-user-data": {
+            "never made by this identity": 0.08593087707857841,
+            "rarest call": 0.05,
+            "PCA on TF-IDF": 0.04,
+            "n-gram (n=3)": 0.06
+          },
+          "execution.ec2-launch-unusual-instances": {
+            "never made by this identity": 1.0,
+            "rarest call": 0.07,
+            "PCA on TF-IDF": 0.04,
+            "n-gram (n=3)": 0.17
+          },
+          "execution.ec2-user-data": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 1.0
+          },
+          "execution.ssm-send-command": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 1.0
+          },
+          "execution.ssm-start-session": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 1.0
+          },
+          "exfiltration.ec2-security-group-open-port-22-ingress": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.04,
+            "n-gram (n=3)": 0.9
+          },
+          "exfiltration.ec2-share-ami": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.04,
+            "n-gram (n=3)": 0.92
+          },
+          "exfiltration.ec2-share-ebs-snapshot": {
+            "never made by this identity": 1.0,
+            "rarest call": 0.07,
+            "PCA on TF-IDF": 0.06,
+            "n-gram (n=3)": 0.89
+          },
+          "exfiltration.ec2-share-ebs-volume": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.11,
+            "n-gram (n=3)": 0.86
+          },
+          "exfiltration.rds-share-snapshot": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.07,
+            "n-gram (n=3)": 0.78
+          },
+          "impact.bedrock-invoke-model": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 1.0
+          },
+          "initial-access.console-login-without-mfa": {
+            "never made by this identity": 0.0763090968373003,
+            "rarest call": 0.05,
+            "PCA on TF-IDF": 0.06,
+            "n-gram (n=3)": 0.13
+          },
+          "lateral-movement.ec2-instance-connect": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.02,
+            "n-gram (n=3)": 0.86
+          },
+          "lateral-movement.ec2-serial-console-send-ssh-public-key": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 1.0
+          },
+          "persistence.iam-backdoor-role": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.07,
+            "n-gram (n=3)": 0.87
+          },
+          "persistence.iam-backdoor-user": {
+            "never made by this identity": 0.08593087707857841,
+            "rarest call": 0.04,
+            "PCA on TF-IDF": 0.04,
+            "n-gram (n=3)": 0.45
+          },
+          "persistence.iam-create-admin-user": {
+            "never made by this identity": 1.0,
+            "rarest call": 0.04,
+            "PCA on TF-IDF": 0.04,
+            "n-gram (n=3)": 0.85
+          },
+          "persistence.iam-create-backdoor-role": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.05,
+            "n-gram (n=3)": 0.87
+          },
+          "persistence.iam-create-user-login-profile": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.05,
+            "n-gram (n=3)": 1.0
+          },
+          "persistence.lambda-backdoor-function": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.08,
+            "n-gram (n=3)": 0.87
+          },
+          "persistence.lambda-layer-extension": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.08,
+            "n-gram (n=3)": 0.88
+          },
+          "persistence.lambda-overwrite-code": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.03,
+            "n-gram (n=3)": 0.93
+          },
+          "persistence.rolesanywhere-create-trust-anchor": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 1.0,
+            "n-gram (n=3)": 1.0
+          },
+          "persistence.sts-federation-token": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.03,
+            "n-gram (n=3)": 0.89
+          },
+          "privilege-escalation.iam-update-user-login-profile": {
+            "never made by this identity": 1.0,
+            "rarest call": 1.0,
+            "PCA on TF-IDF": 0.04,
+            "n-gram (n=3)": 0.9
+          }
+        }
+      }
+    },
+    "order_beats_lookup": false
+  }
+}
