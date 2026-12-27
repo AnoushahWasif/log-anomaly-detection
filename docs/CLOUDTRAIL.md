@@ -90,7 +90,7 @@ Two details settled on day 13, before anything was scored with the real code: ea
 
 ## Result (day 13)
 
-**The order of calls isn't a usable alarm here.** On test, the n-gram catches 11% of the quiet attacks at best, and for two of the three identities no more than it flags harmless inserts.
+**The order of calls isn't a usable alarm here.** On test, the n-gram catches 11% of the quiet attacks at best, and for two of the three identities it can't be told apart from its rate on harmless inserts.
 
 Share of quiet attacks caught at one alert a day, from `logad cloudtrail evaluate`. Harmless is the same detector on harmless inserts.
 
