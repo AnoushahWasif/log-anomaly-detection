@@ -73,6 +73,8 @@ Training was the first 60% of days (to 8 May 2019), validation the next 20% (to 
 
 **What counts as success, decided now:** on the quiet techniques, the n-gram beats the rarest-call lookup on test and the 95% interval of the difference stays above zero. Otherwise the README says the lookup is enough.
 
+Two details settled on day 13, before anything was scored with the real code: each identity is judged on its own and the rule must hold for every one that has quiet techniques; and each harmless insert has the same number of calls as the attack it stands next to.
+
 ### Code
 
 `Blocks` already feeds every model, so CloudTrail only has to produce `Blocks`. The issue's general log-source interface isn't needed, and the HDFS code stays as it is.
