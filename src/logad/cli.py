@@ -11,6 +11,7 @@ from typing import Any
 import pyarrow.parquet as pq
 
 from logad import (
+    attacks,
     check,
     cloudtrail,
     data,
@@ -210,9 +211,19 @@ def _unlabelled_parser(commands: Any) -> None:
 def _cloudtrail_parser(commands: Any) -> None:
     trail = commands.add_parser("cloudtrail", help="the same method on AWS CloudTrail logs (docs/CLOUDTRAIL.md)")
     steps = trail.add_subparsers(dest="step", required=True)
-    get = steps.add_parser("data", help="download the public flaws.cloud log (240 MB, hash-checked)")
+    get = steps.add_parser(
+        "data", help="download the public flaws.cloud log and the recorded attacks (240 MB, hash-checked)"
+    )
     run = steps.add_parser("parse", help="read the log into sessions (about a minute)")
-    for step in (get, run):
+    test = steps.add_parser("evaluate", help="insert recorded attacks and count how many are caught (a minute)")
+    test.add_argument("--period", choices=attacks.PERIODS, default="valid", help="test is meant to be scored once")
+    test.add_argument(
+        "--parsed", type=Path, default=CLOUDTRAIL, metavar="DIR", help=f"where parse wrote them (default {CLOUDTRAIL})"
+    )
+    test.add_argument(
+        "--out", type=Path, default=RESULTS, metavar="DIR", help=f"where to save the numbers (default {RESULTS})"
+    )
+    for step in (get, run, test):
         step.add_argument(
             "--raw", type=Path, default=data.RAW, metavar="DIR", help=f"where the download goes (default {data.RAW})"
         )
@@ -247,9 +258,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "errors": lambda: _errors(args.parsed, args.results),
         "unlabelled": lambda: _unlabelled(args.parsed, args.out, args.rounds, args.max_n),
         "summary": lambda: _summary(args.results),
-        "cloudtrail": lambda: (
-            _cloudtrail_data(args.raw) if args.step == "data" else _cloudtrail_parse(args.raw, args.out)
-        ),
+        "cloudtrail": lambda: _cloudtrail(args),
         "score": lambda: _score(args.log, args.results, args.out),
         "leakage": lambda: _leakage(args.parsed, args.out / "leakage.json", args.rounds),
         "lstm": lambda: _lstm(args.parsed, args.out / "lstm.json", args.models, args.rounds, args.epochs),
@@ -792,17 +801,26 @@ def _score(log: Path, folder: Path, out: Path) -> int:
     return OK
 
 
+def _cloudtrail(args: argparse.Namespace) -> int:
+    if args.step == "data":
+        return _cloudtrail_data(args.raw)
+    if args.step == "parse":
+        return _cloudtrail_parse(args.raw, args.out)
+    return _cloudtrail_evaluate(args.raw / attacks.FOLDER, args.parsed, args.out, args.period)
+
+
 def _cloudtrail_data(raw: Path) -> int:
     try:
         with data.new_client() as client:
             archive = data.download(raw / cloudtrail.ARCHIVE, client, cloudtrail.FLAWS)
+            attacks.download(raw / attacks.FOLDER, client)
     except data.DataError as e:
         print(f"logad: {e}", file=sys.stderr)
         return USAGE
     except OSError as e:
         print(f"logad: can't write under {raw}: {e.strerror or e}", file=sys.stderr)
         return USAGE
-    print(f"{archive} verified (SHA-256)")
+    print(f"{archive} and {len(attacks.FILES)} recorded attacks in {raw / attacks.FOLDER} verified (SHA-256)")
     return OK
 
 
@@ -833,4 +851,43 @@ def _cloudtrail_parse(raw: Path, out: Path) -> int:
         f"{log.failed / log.records:.1%} of events are failed calls; {cloudtrail.mixed_seconds(log):.1%} of calls "
         "share their second with a different one"
     )
+    return OK
+
+
+def _cloudtrail_evaluate(recorded: Path, parsed: Path, folder: Path, period: str) -> int:
+    started = time.perf_counter()
+    out = folder / f"cloudtrail-{period}.json"
+    if period == "test" and out.exists():
+        print(f"logad: test was already scored in {out}; to reproduce it, use another --out", file=sys.stderr)
+        return USAGE
+    try:
+        found = attacks.evaluate(
+            attacks.load(parsed), attacks.techniques(recorded), period, draws=attacks.DRAWS, rounds=attacks.ROUNDS
+        )
+    except FileNotFoundError as e:
+        print(
+            f"logad: {e.filename or e} is missing; run logad cloudtrail data and logad cloudtrail parse first",
+            file=sys.stderr,
+        )
+        return USAGE
+    except (attacks.AttackError, data.DataError, dataset.DatasetError, pca.ModelError, ngram.ModelError) as e:
+        print(f"logad: {e}", file=sys.stderr)
+        return USAGE
+    settings = {
+        "data_sha256": cloudtrail.FLAWS.sha256,
+        "attacks_commit": attacks.COMMIT,
+        "split": {"by": "day", "fractions": list(attacks.FRACTIONS)},
+        "period": period,
+        "alerts_per_day": attacks.PER_DAY,
+        "ngram": {"n": attacks.N, "alpha": ngram.ALPHA},
+        "pca": {"variance": pca.VARIANCE},
+        "insertions": {"per_technique": attacks.DRAWS, "seed": attacks.SEED},
+        "bootstrap": {"over": "techniques", "rounds": attacks.ROUNDS},
+    }
+    try:
+        results.write(found, out, settings)
+    except OSError as e:
+        print(f"logad: can't write {out}: {e.strerror or e}", file=sys.stderr)
+        return USAGE
+    print(attacks.table(found) + f"Saved to {out} ({time.perf_counter() - started:.0f} s)")
     return OK

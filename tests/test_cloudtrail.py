@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from logad import cloudtrail, data
+from logad import attacks, cloudtrail, data
 from logad.cli import main
 from logad.cloudtrail import CloudTrailError, Log, add, archive, event, mixed_seconds, records, tables
 
@@ -322,9 +322,13 @@ def test_data_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: p
         return dest
 
     monkeypatch.setattr(data, "download", fake)
+    monkeypatch.setattr(attacks, "FILES", {})
     assert main(["cloudtrail", "data", "--raw", str(tmp_path)]) == 0
     assert asked == [cloudtrail.FLAWS]
-    assert capsys.readouterr().out == f"{tmp_path / cloudtrail.ARCHIVE} verified (SHA-256)\n"
+    assert (
+        capsys.readouterr().out
+        == f"{tmp_path / cloudtrail.ARCHIVE} and 0 recorded attacks in {tmp_path / 'stratus'} verified (SHA-256)\n"
+    )
 
 
 @pytest.mark.parametrize(
