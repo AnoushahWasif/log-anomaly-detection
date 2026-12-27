@@ -88,6 +88,35 @@ Two details settled on day 13, before anything was scored with the real code: ea
 
 `score` works on any exported CloudTrail folder. It ranks sessions and gives a reason, such as "`iam:CreateAccessKey` after `sts:GetCallerIdentity` (0 of 5,120 times in training)". A model trained on flaws.cloud won't suit another account, so it trains on the older part of that folder and ranks the newer part.
 
+## Result (day 13)
+
+**The order of calls isn't a usable alarm here.** On test, the n-gram catches 11% of the quiet attacks at best, and for two of the three identities no more than it flags harmless inserts.
+
+Share of quiet attacks caught at one alert a day, from `logad cloudtrail evaluate`. Harmless is the same detector on harmless inserts.
+
+| Identity (quiet techniques) | Period | Rarest call | n-gram | n-gram, harmless | n-gram minus rarest call |
+|---|---|---|---|---|---|
+| `backup` (9) | Validation | 38.1% | 59.3% | 14.8% | +21.1 points (-1.7 to +42.5) |
+| | **Test** | 1.5% | **11.0%** (5.6-16.0) | 2.6% | +9.5 (+4.0 to +14.6) |
+| `Level6` (7) | Validation | 43.4% | 57.1% | 33.1% | +13.8 (-8.5 to +35.7) |
+| | **Test** | 6.5% | **11.9%** (8.0-15.8) | 9.1% | +5.4 (+1.8 to +9.2) |
+| `flaws` role (3) | Validation | 4.7% | 21.3% | 9.3% | +16.7 (+1.0 to +41.0) |
+| | **Test** | 3.5% | **6.6%** (6.0-7.4) | 7.4% | +3.1 (+2.5 to +3.4) |
+
+**The success rule was met, and it was the wrong rule.** It asked only whether the n-gram beats the lookup. On test the lookup is close to zero, so that is easy. The rule should also have required beating the harmless inserts. By that test only `backup` passes, at 11%.
+
+On all 36 techniques, order doesn't help either: on test the n-gram and the rarest-call lookup are within 6 points of each other for every identity, and every interval includes zero.
+
+### Why test is so much worse
+
+Looked at after scoring, with nothing changed:
+
+- **The training data went stale.** Sessions with a call nobody made in training rose from 85 on validation to 516 on test. There are only 258 alerts to give out.
+- Half of them (262) hold one new AWS event, `ec2:SharedSnapshotVolumeCreated`. That isn't an attack; the account just started logging something new.
+- So on test every session above or at the lookup's cut holds a never-seen call, and so does every session above the n-gram's. A quiet attack, by definition, has none, and is pushed off the list.
+
+The likely fix is to retrain often and to handle a new event type once, not every time it appears. That can't be shown on this test period, because it has now been seen. It needs another log.
+
 ## Threats
 
 | Threat | Mitigation |
@@ -105,7 +134,7 @@ Two details settled on day 13, before anything was scored with the real code: ea
 | Day | Work | Done when |
 |---|---|---|
 | 12 | Download, reader, sessions | The table of facts above is reproduced; HDFS results are unchanged |
-| 13 | Attacks, control, evaluation | Validation checked, then test scored once |
+| 13 | Attacks, control, evaluation | Validation checked, then test scored once (done, see Result) |
 | 14 | `score`, README, results | Runs on a made-up export in CI |
 
 ## Limits to state in the README
