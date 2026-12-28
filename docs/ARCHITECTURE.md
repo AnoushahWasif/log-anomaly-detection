@@ -13,6 +13,8 @@ This project does that on the HDFS logs from Loghub, where every line belongs to
 
 It's an ML project first, but the setting is security and operations work: the same pipeline applies to authentication or proxy logs, and the threat model treats the downloaded log as untrusted input.
 
+CloudTrail was added later as a second log. Its design, result and threats are in [CLOUDTRAIL.md](CLOUDTRAIL.md); this document covers HDFS.
+
 ## Data
 
 | Item | Proposal | Notes |
@@ -103,7 +105,7 @@ The log and the zip come from the internet and are treated as untrusted, as a re
 | Denial of service | A regex with catastrophic backtracking on a crafted line | Only simple linear patterns (`blk_-?\d+`); a test feeds long adversarial lines with a time limit |
 | Elevation of privilege | Loading a saved model runs code (pickle) | Model files are loaded only after a SHA-256 check against the hash saved at training time |
 | Elevation of privilege | Log text in the output CSV runs as a spreadsheet formula (`=HYPERLINK(...)`) | Cells starting with `= + - @` are prefixed, the same as in the demand-forecasting repo |
-| Elevation of privilege | Control characters in log text reaching a terminal | Removed before printing, as in vuln-triage |
+| Elevation of privilege | Control characters in log text reaching a terminal | Replaced with `?` before printing |
 
 ## Plan-days
 

@@ -81,12 +81,15 @@ Two details settled on day 13, before anything was scored with the real code: ea
 
 | File | Job |
 |---|---|
-| `cloudtrail.py` | Read `.json.gz` as a stream, drop repeats, build sessions. Plain `.json` and folders come with `score` |
+| `cloudtrail.py` | Read `.json.gz` as a stream, drop repeats, build sessions. `score` also takes plain `.json` and folders |
 | `attacks.py` | Load the recorded techniques, insert them and the harmless control |
+| `review.py` | Train on the older days of an export, rank the newer ones, give reasons |
 | `data.py` | Second pinned download, through the existing checks |
 | `cli.py` | `logad cloudtrail data`, `evaluate` and `score PATH` |
 
 `score` works on any exported CloudTrail folder. It ranks sessions and gives a reason, such as "`iam:CreateAccessKey` after `sts:GetCallerIdentity` (0 of 5,120 times in training)". A model trained on flaws.cloud won't suit another account, so it trains on the older part of that folder and ranks the newer part.
+
+Settled on day 14, after the result below: the output is a list to review and marks nothing as an attack. The newest fifth of the days is ranked unless `--recent` says otherwise. The digest and Insight files AWS writes to the same bucket are skipped and counted. Calls nobody made in the older days are listed once with the number of sessions they appear in, so a new AWS event type is easy to recognise. It still fills the ranked list (#62).
 
 ## Result (day 13)
 
@@ -124,7 +127,7 @@ The likely fix is to retrain often and to handle a new event type once, not ever
 | Changed download | Size and SHA-256 checked before opening |
 | Archive with links or paths outside the folder | Read from the tar without unpacking; only the expected file names |
 | Gzip bomb, huge record or very deep JSON | Caps on unzipped file size, record size and depth. A damaged file stops the read and is named; a readable record missing a field is counted and reported |
-| Caller-controlled text (user agent, user name) reaching a spreadsheet or terminal | The existing formula and control-character handling |
+| Caller-controlled text (user agent, user name) reaching a spreadsheet or terminal | Formula cells are prefixed in the CSV; control characters are replaced before printing |
 | Real account ids and addresses in the output | Output stays in git-ignored folders; tests use made-up records |
 | Attacks already in the training period | Can't be removed here. Stated as a limitation |
 | Attacker changes address, spreads calls over days or copies the usual order | Not caught. Stated as a limitation |
@@ -135,7 +138,7 @@ The likely fix is to retrain often and to handle a new event type once, not ever
 |---|---|---|
 | 12 | Download, reader, sessions | The table of facts above is reproduced; HDFS results are unchanged |
 | 13 | Attacks, control, evaluation | Validation checked, then test scored once (done, see Result) |
-| 14 | `score`, README, results | Runs on a made-up export in CI |
+| 14 | `score`, README, results | Runs on a made-up export in CI (done) |
 
 ## Limits to state in the README
 

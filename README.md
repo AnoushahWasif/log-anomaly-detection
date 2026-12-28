@@ -4,6 +4,8 @@ Find the failing jobs in a large system log without reading it line by line. On 
 
 The short answer: with no labels in training, letting PCA drop the odd-looking blocks and then counting which event follows which in the rest catches 97.9% of failing test blocks at 20 alerts per 1,000. Skip the PCA step and the failures hidden in the training data ruin the counts. A small LSTM does worse than a lookup table trained on the same blocks.
 
+A second part tries the same idea on AWS CloudTrail, to spot a stolen login by the order of its calls. That mostly didn't work: a promising 59% on validation fell to 11% on test. [What happened](#a-second-log-aws-cloudtrail) is below.
+
 ![CI](https://github.com/AnoushahWasif/log-anomaly-detection/actions/workflows/ci.yml/badge.svg)
 
 ## What it looks like
@@ -25,6 +27,7 @@ On the last 2 million lines of the log (57 s on a laptop), it flags 1,796 of the
 - Recall and precision at an alert budget, PR-AUC, and 95% bootstrap intervals. Thresholds come from validation only.
 - Saved models load only after a SHA-256 check against the hash recorded at training time. Every results file records the data hash, the commit and a hash of the source.
 - `logad score`: a ranked CSV with a reason per block. Cells are formula-safe, because the reason quotes text from the log.
+- `logad cloudtrail score`: ranks the newest sessions of your own exported CloudTrail logs, oddest first, with a reason for each.
 - `logad summary`: every detector in one table, and two picks made on validation PR-AUC alone: one with no labels in training, one trained on known-normal blocks.
 
 ## Stack
@@ -104,6 +107,37 @@ From `logad summary` on the committed `results/` files. Test is the last 20% of 
 - **The split moves scores as much as the model choice.** A random split takes the grep rule from 0.495 to 0.060, because it mixes the early hours, when a harmless "exception" line was everywhere, into test. Cutting training lines at the validation start moves PCA up (0.957 to 0.988) and the n-gram down (0.968 to 0.928), so it has to be measured per model.
 - **No failing test block gets past PCA, the forest, the n-gram and the LSTM all at once.** The error analysis and each day's numbers are in [docs/RESULTS.md](docs/RESULTS.md).
 
+## A second log: AWS CloudTrail
+
+CloudTrail records who called which AWS API. The question here: when an attacker uses a stolen login and makes only calls that login already makes, does the order of the calls give them away?
+
+The background is the public [flaws.cloud log](https://summitroute.com/blog/2020/10/09/public_dataset_of_cloudtrail_logs_from_flaws_cloud/) (1.9 million events, 2017 to 2020), split by day. The attacks are CloudTrail recordings of 36 [Stratus Red Team](https://github.com/DataDog/stratus-red-team) techniques, inserted into real sessions of three logins. A technique is "quiet" for a login that already made all of its calls. This is the share of quiet attacks caught at one alert a day:
+
+| Login (quiet techniques) | n-gram, validation | n-gram, test (95% interval) | Rarest call, test | n-gram on harmless inserts, test |
+|---|---|---|---|---|
+| `backup` (9) | 59.3% | 11.0% (5.6-16.0) | 1.5% | 2.6% |
+| `Level6` (7) | 57.1% | 11.9% (8.0-15.8) | 6.5% | 9.1% |
+| `flaws` role (3) | 21.3% | 6.6% (6.0-7.4) | 3.5% | 7.4% |
+
+- **It isn't a usable alarm.** Only for `backup` does the n-gram clearly flag attacks more often than harmless calls inserted the same way.
+- **The success rule was met, and it was the wrong rule.** It was fixed before scoring and asked only that the n-gram beat a rarest-call lookup. It should also have asked for a win over the harmless inserts.
+- **The model went stale.** Sessions with a call nobody made in training rose from 85 on validation to 516 on test, for 258 alerts. Half of them hold one event type AWS had just started logging. Retraining often is the likely fix ([#62](https://github.com/AnoushahWasif/log-anomaly-detection/issues/62)), but this test period has been seen, so showing it needs another log.
+
+To rank your own logs, point `score` at a CloudTrail export: a `.json` or `.json.gz` file, or a folder of them such as a copy of the S3 bucket. It learns from the older days, ranks the newest fifth (or `--recent DAYS`), and writes `data/cloudtrail/review.csv`:
+
+```
+uv run logad cloudtrail score path/to/AWSLogs
+```
+
+```
+rank,identity,address,first_call,calls,score,new_identity,new_calls,reason
+2,arn:aws:iam::811596193553:user/backup,250.0.35.1,2020-02-28 14:50:44,66,14.1395,False,3,monitoring:PutMetricAlarm after logs:PutMetricFilter: nobody made this call in the older days
+```
+
+That row is from the flaws.cloud log, where the command takes 60 s. Read the list from the top. A high rank isn't proof of an attack, and a low one doesn't clear a session. Nothing is sent anywhere, and the CSV holds account ids and addresses, so it goes to a git-ignored folder by default.
+
+The public log and the evaluation can be rebuilt with `logad cloudtrail data` (240 MB), `parse` and `evaluate`. The design, all the numbers and the threats are in [docs/CLOUDTRAIL.md](docs/CLOUDTRAIL.md).
+
 ## Project structure
 
 ```
@@ -122,10 +156,13 @@ src/logad/
   analysis.py, errors.py, leakage.py   what the models miss, and how much the split matters
   templates.py, score.py               match a new log to the saved templates and rank its blocks
   unlabelled.py  the n-gram with no labels in training
+  cloudtrail.py  read CloudTrail files into sessions
+  attacks.py     insert recorded attacks into real sessions and count the ones caught
+  review.py      rank the newest sessions of an exported CloudTrail folder
   summary.py     every detector in one table
   cli.py         the logad command
 results/         the numbers behind this README, one JSON file per command
-docs/            ARCHITECTURE.md, DATA.md (first look and parse check), RESULTS.md (each day's results)
+docs/            ARCHITECTURE.md, DATA.md (first look and parse check), RESULTS.md (each day's results), CLOUDTRAIL.md
 ```
 
 ## Limitations
@@ -136,13 +173,16 @@ docs/            ARCHITECTURE.md, DATA.md (first look and parse check), RESULTS.
 - **Thresholds drift.** The PCA-filtered n-gram ranks best but its validation threshold carries over worst: precision falls from 88.2% to 48.9% on test (3,426 alerts for 1,676 caught failures). Use it as a ranked list with an alert budget. The 8-event n-gram's validation threshold gives 97.8% precision on validation and 78.7% on test: 533 normal test blocks contain an order of events no normal training block had.
 - **`logad score` uses the 8-event n-gram, which needs known-normal blocks to train.** Its 0.968 also relied on lines from later hours: trained only on what was logged before validation starts, it drops to 0.928. Nothing here retrains over time; a real deployment would retrain on a schedule and watch for that drift.
 - **A log file starts in the middle of many blocks.** `logad score` marks a block partial when its first line never opens a normal block, and judges it on later steps only. On the last 2 million lines it catches 11.1% of the failing blocks that began before the file.
-- **HDFS format only.** `logad score` expects HDFS lines and `blk_` ids. Another log needs its own entity key and line format.
+- **Two formats only.** `logad score` expects HDFS lines and `blk_` ids; `logad cloudtrail score` expects CloudTrail files. Another log needs its own reader.
+- **CloudTrail was tested on one small, unusual account.** flaws.cloud is vulnerable on purpose and most of its traffic is people attacking it, so there's no false-alarm rate for a normal company. The 36 techniques come from one tool and were all seen during the validation trial, and inserted attacks are neater than real ones. An attacker who changes address, spreads calls over days or copies the usual order isn't caught.
 - **A detector trained on recent logs learns whatever was in them.** Someone who can write to the log before training can teach it their own lines as normal. The PCA filter removes odd blocks, not a careful attacker's.
 - **The LSTM wasn't tuned.** It uses DeepLog's settings, while the n-gram had n chosen on validation, so the comparison slightly favours the n-gram.
 
 ## Data
 
 [Loghub](https://github.com/logpai/loghub) HDFS_v1, downloaded by a script and never committed. Loghub datasets are free for research and academic work; please cite *Loghub: A Large Collection of System Log Datasets for AI-driven Log Analytics* (Zhu et al., ISSRE 2023) and *Detecting Large-Scale System Problems by Mining Console Logs* (Xu et al., SOSP 2009).
+
+The CloudTrail log is Summit Route's [public dataset from flaws.cloud](https://summitroute.com/blog/2020/10/09/public_dataset_of_cloudtrail_logs_from_flaws_cloud/), with addresses and account ids anonymised by the publisher. It states no licence, so it's downloaded by a script and never committed. The recorded attacks are from DataDog's [Stratus Red Team](https://github.com/DataDog/stratus-red-team) (Apache-2.0), downloaded at a pinned commit.
 
 ## License
 
