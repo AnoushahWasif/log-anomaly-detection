@@ -130,9 +130,10 @@ def export(path: Path, workers: int = WORKERS) -> tuple[Log, int, int]:
         found, files = [path], [(path.parent, Path(path.name))]
     log = Log()
     seen: set[str] = set()
+    # An export is usually thousands of small files, quicker sent in batches. A few big ones go one at a time.
+    batch = max(len(files) // (workers * 8), 1)
     with ProcessPoolExecutor(min(workers, len(files))) as pool:
-        # CloudTrail writes a file every few minutes, so an export is thousands of small ones.
-        for events in pool.map(_exported, *zip(*files, strict=True), chunksize=16):
+        for events in pool.map(_exported, *zip(*files, strict=True), chunksize=batch):
             add(log, events, seen)
     return log, len(files), len(found) - len(files)
 
