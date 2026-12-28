@@ -22,6 +22,7 @@ from logad import (
     leakage,
     parse,
     results,
+    review,
     score,
     split,
     store,
@@ -40,6 +41,7 @@ MODELS = Path("models")
 MAX_N = 10
 SCORES = Path("scores.csv")
 SHOWN = 5  # top rows printed after scoring
+REVIEW = CLOUDTRAIL / "review.csv"  # git-ignored: it holds account ids and addresses
 
 
 def parser() -> argparse.ArgumentParser:
@@ -222,6 +224,14 @@ def _cloudtrail_parser(commands: Any) -> None:
     )
     test.add_argument(
         "--out", type=Path, default=RESULTS, metavar="DIR", help=f"where to save the numbers (default {RESULTS})"
+    )
+    rank = steps.add_parser("score", help="rank the newest sessions of your own exported logs, with a reason for each")
+    rank.add_argument("path", type=Path, metavar="PATH", help="a .json or .json.gz file, or a folder of them")
+    rank.add_argument(
+        "--recent", type=int, metavar="DAYS", help="rank this many of the newest days (default: a fifth of them)"
+    )
+    rank.add_argument(
+        "--out", type=Path, default=REVIEW, metavar="FILE", help=f"where to write the ranked CSV (default {REVIEW})"
     )
     for step in (get, run, test):
         step.add_argument(
@@ -796,7 +806,7 @@ def _score(log: Path, folder: Path, out: Path) -> int:
     if found.unmatched:
         print(f"{found.unmatched:,} lines match no template from training; they count as never seen")
     for row in found.rows[:SHOWN]:
-        print(f"  {row['rank']:>3}  {row['block']}  {row['score']:7.2f}  {row['reason']}")
+        print(f"  {row['rank']:>3}  {row['block']}  {row['score']:7.2f}  {score.plain(row['reason'])}")
     print(f"Saved to {out} ({time.perf_counter() - started:.0f} s)")
     return OK
 
@@ -806,6 +816,8 @@ def _cloudtrail(args: argparse.Namespace) -> int:
         return _cloudtrail_data(args.raw)
     if args.step == "parse":
         return _cloudtrail_parse(args.raw, args.out)
+    if args.step == "score":
+        return _cloudtrail_score(args.path, args.recent, args.out)
     return _cloudtrail_evaluate(args.raw / attacks.FOLDER, args.parsed, args.out, args.period)
 
 
@@ -890,4 +902,38 @@ def _cloudtrail_evaluate(recorded: Path, parsed: Path, folder: Path, period: str
         print(f"logad: can't write {out}: {e.strerror or e}", file=sys.stderr)
         return USAGE
     print(attacks.table(found) + f"Saved to {out} ({time.perf_counter() - started:.0f} s)")
+    return OK
+
+
+def _cloudtrail_score(path: Path, recent: int | None, out: Path) -> int:
+    started = time.perf_counter()
+    try:
+        log, files, skipped = cloudtrail.export(path)
+        found = review.rank(*cloudtrail.tables(log), recent)
+    except OSError as e:
+        print(f"logad: can't read {e.filename or path}: {e.strerror or e}", file=sys.stderr)
+        return USAGE
+    except (cloudtrail.CloudTrailError, review.ReviewError) as e:
+        print(f"logad: {score.plain(str(e))}", file=sys.stderr)
+        return USAGE
+    try:
+        score.write(found.rows, out, review.COLUMNS)
+    except OSError as e:
+        print(f"logad: can't write {out}: {e.strerror or e}", file=sys.stderr)
+        return USAGE
+    print(
+        f"{log.records:,} events in {files:,} files; learned from {found.train_sessions:,} sessions on "
+        f"{found.train_days:,} days, ranked {len(found.rows):,} on the {found.days:,} from {found.since}\n"
+        f"Not used: {log.repeats:,} repeated event ids, {log.service:,} events from AWS services, "
+        f"{log.unusable:,} unusable records, {skipped:,} digest or Insight files"
+    )
+    if found.unseen:
+        print(f"Calls nobody made in the older days: {len(found.unseen):,}. In the most sessions:")
+        for name, count in found.unseen[:SHOWN]:
+            print(f"  {count:>6,}  {score.plain(name)}")
+    print("Oddest sessions first. This is a list to review: a high rank isn't proof, a low one isn't a clearance.")
+    for row in found.rows[:SHOWN]:
+        who = score.plain(f"{row['identity']} from {row['address']}")
+        print(f"  {row['rank']:>3}  {row['first_call']}  {who}  {row['score']:.2f}  {score.plain(row['reason'])}")
+    print(f"Saved to {out} ({time.perf_counter() - started:.0f} s)")
     return OK

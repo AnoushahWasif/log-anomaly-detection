@@ -16,7 +16,7 @@ as a formula, so such cells get a leading apostrophe (threat model: elevation of
 
 import csv
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -95,12 +95,12 @@ def reason(step: ngram.Step, table: dict[int, str], unseen: int) -> str:
     return f"{event} after {previous} ({seen})"
 
 
-def write(rows: list[dict[str, Any]], path: Path) -> None:
+def write(rows: list[dict[str, Any]], path: Path, columns: Sequence[str] = COLUMNS) -> None:
     """Through a temp file, so a crash never leaves a half-written CSV that looks complete."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".part")
     with tmp.open("w", newline="", encoding="utf-8") as f:
-        out = csv.DictWriter(f, fieldnames=COLUMNS)
+        out = csv.DictWriter(f, fieldnames=columns)
         out.writeheader()
         out.writerows({k: safe(v) for k, v in row.items()} for row in rows)
     tmp.replace(path)
@@ -111,6 +111,11 @@ def safe(value: object) -> object:
     if isinstance(value, str) and value.startswith(FORMULA):
         return "'" + value
     return value
+
+
+def plain(text: str) -> str:
+    """Log text for a terminal, where an escape sequence could rewrite or hide what the screen shows."""
+    return "".join(c if c.isprintable() else "?" for c in text)
 
 
 def _name(event: int, table: dict[int, str]) -> str:

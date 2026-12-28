@@ -49,6 +49,8 @@ DAY = 86_400
 HEAD = re.compile(r'\s*\{\s*"Records"\s*:\s*\[')
 TAIL = re.compile(r"\s*\]\s*\}\s*")
 GAP = re.compile(r"[\s,]*")
+# What AWS writes next to the logs in the same bucket. Neither kind of file holds API calls.
+NOT_LOGS = {"CloudTrail-Digest", "CloudTrail-Insight"}
 TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
 SERVICE = ".amazonaws.com"
 
@@ -116,6 +118,31 @@ def archive(path: Path, workers: int = WORKERS) -> Log:
     return log
 
 
+def export(path: Path, workers: int = WORKERS) -> tuple[Log, int, int]:
+    """(log, files read, digest and Insight files left out) of one exported file, or a folder of them at any depth."""
+    if path.is_dir():
+        found = sorted(p for p in path.rglob("*") if p.name.endswith((".json", ".json.gz")) and p.is_file())
+        names = [p.relative_to(path) for p in found]
+        files = [(path, name) for name in names if not NOT_LOGS & set(name.parts)]
+        if not files:
+            raise CloudTrailError(f"no CloudTrail .json or .json.gz files under {path}")
+    else:
+        found, files = [path], [(path.parent, Path(path.name))]
+    log = Log()
+    seen: set[str] = set()
+    # An export is usually thousands of small files, quicker sent in batches. A few big ones go one at a time.
+    batch = max(len(files) // (workers * 8), 1)
+    with ProcessPoolExecutor(min(workers, len(files))) as pool:
+        for events in pool.map(_exported, *zip(*files, strict=True), chunksize=batch):
+            add(log, events, seen)
+    return log, len(files), len(found) - len(files)
+
+
+def _exported(folder: Path, name: Path) -> list[Event | None]:
+    with (folder / name).open("rb") as stream:
+        return [event(record) for record in records(name.as_posix(), stream)]
+
+
 def _member(path: Path, name: str) -> list[Event | None]:
     with tarfile.open(path, "r:") as tar:
         stream = tar.extractfile(name)
@@ -125,7 +152,12 @@ def _member(path: Path, name: str) -> list[Event | None]:
 
 
 def records(name: str, stream: IO[bytes], max_file: int = MAX_FILE) -> Iterator[Any]:
-    """Every record of one gzipped file. A damaged file stops the read: skipping it would hide a gap."""
+    """Every record of one file, unzipped if it's named .gz.
+
+    A damaged file stops the read: skipping it would hide a gap."""
+    if not name.endswith(".gz"):
+        yield from _records(name, _counted(name, stream, max_file))
+        return
     try:
         with gzip.GzipFile(fileobj=stream) as unzipped:
             yield from _records(name, _counted(name, unzipped, max_file))
@@ -133,12 +165,12 @@ def records(name: str, stream: IO[bytes], max_file: int = MAX_FILE) -> Iterator[
         raise CloudTrailError(f"{name} is not a complete gzip file: {e}") from None
 
 
-def _counted(name: str, stream: gzip.GzipFile, limit: int) -> Iterator[bytes]:
+def _counted(name: str, stream: IO[bytes] | gzip.GzipFile, limit: int) -> Iterator[bytes]:
     total = 0
     while chunk := stream.read(CHUNK):
         total += len(chunk)
         if total > limit:
-            raise CloudTrailError(f"{name} unzips to more than the {limit:,} byte limit")
+            raise CloudTrailError(f"{name} holds more than the {limit:,} byte limit")
         yield chunk
 
 

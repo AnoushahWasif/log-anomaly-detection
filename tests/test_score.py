@@ -124,6 +124,10 @@ def test_other_cells_are_left_alone(value: object) -> None:
     assert score.safe(value) == value
 
 
+def test_log_text_cannot_drive_the_terminal() -> None:
+    assert score.plain("a\x1b[2Jb\r\nc\u202ed é") == "a?[2Jb??c?d é"
+
+
 def test_write(tmp_path: Path) -> None:
     rows = [
         {"rank": 1, "block": "blk_-5", "first_seen": "x", "lines": 2, "score": 1.5, "flagged": True, "reason": "=1+1"}
