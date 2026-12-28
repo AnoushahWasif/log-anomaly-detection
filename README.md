@@ -134,7 +134,7 @@ rank,identity,address,first_call,calls,score,new_identity,new_calls,reason
 2,arn:aws:iam::811596193553:user/backup,250.0.35.1,2020-02-28 14:50:44,66,14.1395,False,3,monitoring:PutMetricAlarm after logs:PutMetricFilter: nobody made this call in the older days
 ```
 
-That row is from the flaws.cloud log, where the command takes 60 s. Read the list from the top. A high rank isn't proof of an attack, and a low one doesn't clear a session. Nothing is sent anywhere, and the CSV holds account ids and addresses, so it goes to a git-ignored folder by default.
+That row is from the flaws.cloud log, where the command takes 22 s on a laptop. Read the list from the top. A high rank isn't proof of an attack, and a low one doesn't clear a session. Nothing is sent anywhere, and the CSV holds account ids and addresses, so it goes to a git-ignored folder by default.
 
 The public log and the evaluation can be rebuilt with `logad cloudtrail data` (240 MB), `parse` and `evaluate`. The design, all the numbers and the threats are in [docs/CLOUDTRAIL.md](docs/CLOUDTRAIL.md).
 
