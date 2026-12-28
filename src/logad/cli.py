@@ -796,7 +796,7 @@ def _score(log: Path, folder: Path, out: Path) -> int:
     if found.unmatched:
         print(f"{found.unmatched:,} lines match no template from training; they count as never seen")
     for row in found.rows[:SHOWN]:
-        print(f"  {row['rank']:>3}  {row['block']}  {row['score']:7.2f}  {row['reason']}")
+        print(f"  {row['rank']:>3}  {row['block']}  {row['score']:7.2f}  {score.plain(row['reason'])}")
     print(f"Saved to {out} ({time.perf_counter() - started:.0f} s)")
     return OK
 

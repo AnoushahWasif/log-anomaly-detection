@@ -113,6 +113,11 @@ def safe(value: object) -> object:
     return value
 
 
+def plain(text: str) -> str:
+    """Log text for a terminal, where an escape sequence could rewrite or hide what the screen shows."""
+    return "".join(c if c.isprintable() else "?" for c in text)
+
+
 def _name(event: int, table: dict[int, str]) -> str:
     if event == ngram.START:
         return "the start of the block"
